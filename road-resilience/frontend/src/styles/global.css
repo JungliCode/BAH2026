@@ -1,0 +1,294 @@
+/* ============================================================
+   Road Resilience Dashboard — Global CSS
+   Dark ISRO theme with glassmorphism and vibrant accents
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+/* ── Design Tokens ──────────────────────────────────────────── */
+:root {
+  /* Brand */
+  --color-primary:       #00d4ff;
+  --color-primary-dim:   #00a8cc;
+  --color-accent:        #ff6b35;
+  --color-success:       #22c55e;
+  --color-warning:       #f59e0b;
+  --color-danger:        #ef4444;
+
+  /* Surfaces */
+  --bg-base:             #050b1a;
+  --bg-surface:          #0a1628;
+  --bg-surface-2:        #0f2040;
+  --bg-card:             rgba(15, 32, 64, 0.7);
+  --bg-glass:            rgba(0, 212, 255, 0.05);
+
+  /* Text */
+  --text-primary:        #e2e8f0;
+  --text-secondary:      #94a3b8;
+  --text-muted:          #475569;
+  --text-accent:         #00d4ff;
+
+  /* Borders */
+  --border:              rgba(0, 212, 255, 0.15);
+  --border-strong:       rgba(0, 212, 255, 0.3);
+
+  /* Typography */
+  --font-sans:           'Inter', -apple-system, sans-serif;
+  --font-mono:           'JetBrains Mono', monospace;
+
+  /* Spacing */
+  --radius-sm:           4px;
+  --radius-md:           8px;
+  --radius-lg:           12px;
+  --radius-xl:           20px;
+
+  /* Shadows */
+  --shadow-glow:         0 0 20px rgba(0, 212, 255, 0.2);
+  --shadow-card:         0 4px 24px rgba(0, 0, 0, 0.4);
+  --shadow-danger-glow:  0 0 20px rgba(239, 68, 68, 0.3);
+}
+
+/* ── Reset ──────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 16px; scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  line-height: 1.6;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+/* Background grid pattern */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#root { position: relative; z-index: 1; }
+
+/* ── Typography ──────────────────────────────────────────────── */
+h1 { font-size: clamp(1.5rem, 3vw, 2.5rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: clamp(1.2rem, 2.5vw, 1.8rem); font-weight: 600; }
+h3 { font-size: 1.1rem; font-weight: 600; }
+h4 { font-size: 0.95rem; font-weight: 500; }
+
+code, pre { font-family: var(--font-mono); font-size: 0.875em; }
+
+/* ── Layout ──────────────────────────────────────────────────── */
+.layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  grid-template-rows: 60px 1fr;
+  grid-template-areas: "sidebar header" "sidebar main";
+  height: 100vh;
+}
+
+.header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  z-index: 100;
+}
+
+.sidebar {
+  grid-area: sidebar;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  z-index: 100;
+}
+
+.main {
+  grid-area: main;
+  overflow: auto;
+  padding: 24px;
+}
+
+/* ── Cards / Glass ───────────────────────────────────────────── */
+.card {
+  background: var(--bg-card);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card), var(--shadow-glow);
+}
+
+.card-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.card-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--text-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn:hover { background: var(--bg-glass); border-color: var(--color-primary); }
+.btn:active { transform: scale(0.97); }
+
+.btn-primary {
+  background: var(--color-primary);
+  color: var(--bg-base);
+  border-color: var(--color-primary);
+  font-weight: 600;
+}
+.btn-primary:hover { background: var(--color-primary-dim); box-shadow: var(--shadow-glow); }
+
+.btn-danger {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.btn-danger:hover { background: rgba(239, 68, 68, 0.2); box-shadow: var(--shadow-danger-glow); }
+
+/* ── Status Badges ───────────────────────────────────────────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.badge-success { background: rgba(34, 197, 94, 0.15); color: var(--color-success); border: 1px solid rgba(34,197,94,0.3); }
+.badge-warning { background: rgba(245, 158, 11, 0.15); color: var(--color-warning); border: 1px solid rgba(245,158,11,0.3); }
+.badge-danger  { background: rgba(239, 68, 68, 0.15);  color: var(--color-danger);  border: 1px solid rgba(239,68,68,0.3); }
+.badge-info    { background: rgba(0, 212, 255, 0.1);  color: var(--color-primary); border: 1px solid var(--border); }
+
+/* ── Metric Row ──────────────────────────────────────────────── */
+.metric-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+/* ── Map ─────────────────────────────────────────────────────── */
+.map-container {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+/* Override Leaflet dark theme */
+.leaflet-container { background: #0a1628 !important; }
+.leaflet-tile { filter: brightness(0.6) saturate(0.8) hue-rotate(180deg); }
+.leaflet-control { background: var(--bg-card) !important; border: 1px solid var(--border) !important; }
+
+/* ── Sidebar Nav ─────────────────────────────────────────────── */
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  border-left: 3px solid transparent;
+  text-decoration: none;
+}
+.nav-item:hover { color: var(--text-primary); background: var(--bg-glass); }
+.nav-item.active { color: var(--color-primary); border-left-color: var(--color-primary); background: rgba(0,212,255,0.05); }
+
+/* ── Alert Banner ────────────────────────────────────────────── */
+.alert-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid;
+  font-size: 0.875rem;
+  margin-bottom: 16px;
+  animation: slideIn 0.3s ease;
+}
+.alert-banner.critical { background: rgba(239,68,68,0.1); border-color: var(--color-danger); color: #fca5a5; }
+.alert-banner.warning  { background: rgba(245,158,11,0.1); border-color: var(--color-warning); color: #fcd34d; }
+.alert-banner.info     { background: rgba(0,212,255,0.05); border-color: var(--border); color: var(--text-secondary); }
+
+/* ── Animations ──────────────────────────────────────────────── */
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.5; }
+}
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 10px rgba(0,212,255,0.3); }
+  50%       { box-shadow: 0 0 25px rgba(0,212,255,0.6); }
+}
+
+.animate-pulse { animation: pulse 2s ease-in-out infinite; }
+.animate-glow  { animation: glow 3s ease-in-out infinite; }
+
+/* ── Scrollbar ───────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-base); }
+::-webkit-scrollbar-thumb { background: var(--bg-surface-2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* ── Responsive ──────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: 60px auto 1fr;
+    grid-template-areas: "header" "sidebar" "main";
+  }
+  .sidebar { max-height: 200px; border-right: none; border-bottom: 1px solid var(--border); }
+  .main { padding: 16px; }
+}

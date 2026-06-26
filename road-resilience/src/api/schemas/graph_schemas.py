@@ -1,0 +1,100 @@
+"""
+src/api/schemas/graph_schemas.py
+==================================
+Pydantic response schemas for graph API endpoints.
+These are the public API contract — change with care.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+
+class GraphStatsResponse(BaseModel):
+    n_nodes: int = Field(..., description="Total number of road junctions (nodes)")
+    n_edges: int = Field(..., description="Total number of road segments (edges)")
+    n_components: int = Field(..., description="Number of weakly connected components")
+    is_connected: bool = Field(..., description="True if graph is fully connected")
+    avg_degree: float = Field(..., description="Average node degree")
+    total_length_km: float = Field(..., description="Total road network length in km")
+
+
+class NodeDetailResponse(BaseModel):
+    node_id: str
+    lat: float
+    lon: float
+    degree: int
+    neighbours: list[str]
+    betweenness: float | None = None
+    flood_risk_score: float | None = None
+
+
+class PathResponse(BaseModel):
+    origin: str
+    destination: str
+    nodes: list[str] = Field(..., description="Ordered list of node IDs on the path")
+    total_length_m: float
+    n_hops: int
+
+
+"""
+src/api/schemas/analysis_schemas.py
+=====================================
+Pydantic response schemas for analysis API endpoints.
+"""
+
+from pydantic import BaseModel, Field
+
+
+class ResilienceResponse(BaseModel):
+    fiedler_value: float
+    giant_component_ratio: float
+    connectivity_ratio: float
+    n_components: int
+    avg_clustering: float
+    global_efficiency: float
+    n_nodes: int
+    n_edges: int
+    alert: str | None = None
+    is_healthy: bool = True
+
+
+class CriticalNode(BaseModel):
+    node_id: str
+    lat: float
+    lon: float
+    betweenness: float
+    closeness: float
+    flood_risk_score: float
+    criticality_score: float   # composite ranking score
+    rank: int
+
+
+class GatekeeperResponse(BaseModel):
+    nodes: list[CriticalNode]
+    total: int
+
+
+class CentralityResponse(BaseModel):
+    metric: str
+    scores: dict[str, float]
+
+
+class SimulateNodeRequest(BaseModel):
+    node_id: str = Field(..., description="Node ID in format 'lat,lon'")
+
+
+class SimulateEdgeRequest(BaseModel):
+    u: str = Field(..., description="Source node ID")
+    v: str = Field(..., description="Target node ID")
+
+
+class SimulationResponse(BaseModel):
+    removed: str
+    fiedler_drop: float
+    fiedler_before: float
+    fiedler_after: float
+    n_components_before: int
+    n_components_after: int
+    path_length_increase_pct: float
+    disconnected_nodes: list[str]

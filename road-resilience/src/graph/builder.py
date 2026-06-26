@@ -1,0 +1,169 @@
+"""
+src/graph/builder.py
+=====================
+Converts vectorised road GeoJSON (post-skeletonisation) into a weighted
+NetworkX MultiDiGraph ready for resilience analysis.
+
+Pipeline position: output of postprocessing/vectoriser.py → input of weighter.py
+
+Key design decisions:
+  • Each GeoJSON LineString becomes a directed edge pair (bidirectional by default)
+  • Junction nodes are detected automatically by line endpoint proximity
+  • Snaps nearby endpoints (< SNAP_TOLERANCE_M) to avoid spurious disconnections
+  • Stores per-edge attributes: length_m, highway_type, osm_id, flood_risk_score
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import networkx as nx
+import numpy as np
+from shapely.geometry import LineString, Point, shape
+
+from src.config.constants import DEFAULT_ROAD_WIDTH_M, GRAPH_CRS
+from src.config.paths import PATHS
+from src.utils.geo_utils import geodesic_length_m
+from src.utils.logger import get_logger
+
+log = get_logger(__name__, component="graph_builder")
+
+SNAP_TOLERANCE_M: float = 15.0   # metres — snap endpoints within this distance
+
+
+class RoadGraphBuilder:
+    """
+    Builds a NetworkX MultiDiGraph from a GeoJSON FeatureCollection of road LineStrings.
+
+    Node ID convention: "{lat:.6f},{lon:.6f}" — round-trip deterministic
+    Edge attributes stored: length_m, highway, width_m, osm_id, geometry, flood_risk_score
+    """
+
+    def __init__(self, snap_tolerance_m: float = SNAP_TOLERANCE_M) -> None:
+        self.snap_tolerance_m = snap_tolerance_m
+        self._node_registry: dict[str, tuple[float, float]] = {}   # node_id → (lat, lon)
+
+    # ── Public API ────────────────────────────────────────────────────────────
+
+    def build_from_geojson(self, geojson_path: Path) -> nx.MultiDiGraph:
+        """
+        Load a GeoJSON file and construct a weighted directed road graph.
+        Returns the complete NetworkX graph.
+        """
+        log.info("building_graph_from_geojson", path=str(geojson_path))
+
+        with open(geojson_path) as f:
+            fc = json.load(f)
+
+        features = fc.get("features", [])
+        G = nx.MultiDiGraph(crs=GRAPH_CRS, source=str(geojson_path))
+
+        edges_added = 0
+        for feat in features:
+            geom = shape(feat["geometry"])
+            props = feat.get("properties", {})
+
+            if geom.geom_type == "LineString":
+                self._add_linestring_edge(G, geom, props)
+                edges_added += 1
+            elif geom.geom_type == "MultiLineString":
+                for part in geom.geoms:
+                    self._add_linestring_edge(G, part, props)
+                    edges_added += 1
+
+        log.info(
+            "graph_built",
+            n_nodes=G.number_of_nodes(),
+            n_edges=G.number_of_edges(),
+            n_components=nx.number_weakly_connected_components(G),
+        )
+        return G
+
+    def build_from_osm_graphml(self, graphml_path: Path) -> nx.MultiDiGraph:
+        """
+        Load an OSMnx-exported GraphML as the validation ground-truth graph.
+        Normalises attribute names to match our schema.
+        """
+        import osmnx as ox
+        G = ox.load_graphml(graphml_path)
+        log.info(
+            "osm_graph_loaded",
+            n_nodes=G.number_of_nodes(),
+            n_edges=G.number_of_edges(),
+        )
+        return G
+
+    # ── Internals ─────────────────────────────────────────────────────────────
+
+    def _add_linestring_edge(
+        self,
+        G: nx.MultiDiGraph,
+        line: LineString,
+        props: dict,
+    ) -> None:
+        """Add a directed bidirectional edge for a single LineString."""
+        coords = list(line.coords)   # [(lon, lat), ...]
+        if len(coords) < 2:
+            return
+
+        start_lon, start_lat = coords[0][0], coords[0][1]
+        end_lon, end_lat = coords[-1][0], coords[-1][1]
+
+        u = self._get_or_create_node(G, start_lat, start_lon)
+        v = self._get_or_create_node(G, end_lat, end_lon)
+
+        length_m = geodesic_length_m(start_lat, start_lon, end_lat, end_lon)
+        width_m = float(props.get("width", DEFAULT_ROAD_WIDTH_M))
+        highway = props.get("highway", "unclassified")
+        osm_id = props.get("osm_id", None)
+
+        edge_attrs = {
+            "length_m": length_m,
+            "width_m": width_m,
+            "highway": highway,
+            "osm_id": osm_id,
+            "flood_risk_score": 0.0,   # filled by weighter.py
+            "weight": length_m,         # default weight = length; updated by weighter
+            "geometry": line.wkt,
+        }
+
+        # Add both directions (bidirectional road unless one-way detected)
+        oneway = props.get("oneway", False)
+        G.add_edge(u, v, **edge_attrs)
+        if not oneway:
+            G.add_edge(v, u, **edge_attrs)
+
+    def _get_or_create_node(
+        self, G: nx.MultiDiGraph, lat: float, lon: float
+    ) -> str:
+        """
+        Return an existing node ID if a nearby node exists (within snap tolerance),
+        otherwise create a new node and return its ID.
+        """
+        node_id = f"{lat:.6f},{lon:.6f}"
+
+        # Check if any existing node is within snap tolerance
+        for existing_id, (elat, elon) in self._node_registry.items():
+            dist = geodesic_length_m(lat, lon, elat, elon)
+            if dist < self.snap_tolerance_m:
+                return existing_id   # snap to this node
+
+        # Create new node
+        self._node_registry[node_id] = (lat, lon)
+        G.add_node(node_id, lat=lat, lon=lon, y=lat, x=lon)
+        return node_id
+
+
+# ── Convenience function ──────────────────────────────────────────────────────
+
+def build_bengaluru_graph() -> nx.MultiDiGraph:
+    """Build road graph from the vectorised output. Called by stage_06_graph.py."""
+    vectorised_path = PATHS.outputs.geojson_dir / "roads_vectorised.geojson"
+    if not vectorised_path.exists():
+        raise FileNotFoundError(
+            f"Vectorised GeoJSON not found at {vectorised_path}. "
+            "Run stage_05_postprocess.py first."
+        )
+    builder = RoadGraphBuilder()
+    return builder.build_from_geojson(vectorised_path)

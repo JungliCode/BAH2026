@@ -1,0 +1,54 @@
+# deploy/Dockerfile.api
+# =======================
+# Multi-stage Docker build for the FastAPI backend + Celery workers.
+
+# ── Stage 1: Builder ──────────────────────────────────────────────────────────
+FROM python:3.11-slim-bookworm AS builder
+
+WORKDIR /build
+
+# System deps for GDAL, rasterio, OpenCV
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gdal-bin libgdal-dev gcc g++ libffi-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml ./
+RUN pip install --upgrade pip && \
+    pip install --no-cache-dir hatchling && \
+    pip wheel --no-cache-dir --wheel-dir /wheels -e . 2>/dev/null || true
+
+# ── Stage 2: Runtime ──────────────────────────────────────────────────────────
+FROM python:3.11-slim-bookworm AS runtime
+
+WORKDIR /app
+
+# Runtime system deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gdal-bin libgdal-dev curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy wheels and install
+COPY --from=builder /wheels /wheels
+COPY pyproject.toml ./
+RUN pip install --no-cache-dir /wheels/*.whl 2>/dev/null || \
+    pip install --no-cache-dir -e ".[dev]" --no-build-isolation
+
+# Copy source
+COPY src/ ./src/
+COPY scripts/ ./scripts/
+
+# Create required directories
+RUN mkdir -p /data/road-resilience /logs /data/road-resilience/checkpoints \
+             /data/road-resilience/outputs /data/road-resilience/logs
+
+# Non-root user
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app /data /logs
+USER appuser
+
+ENV PYTHONPATH=/app
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 8000
+
+CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
