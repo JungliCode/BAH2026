@@ -1,0 +1,160 @@
+/* shared/shared.css — all shared component styles */
+
+/* ── SectionLabel ── */
+.section-label {
+  font-size: 10px;
+  color: #3d5470;
+  letter-spacing: 0.1em;
+  font-weight: 600;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+/* ── MetricCard ── */
+.metric-card {
+  background: #111827;
+  border: 1px solid #1e2d4a;
+  border-radius: 8px;
+  padding: 8px 10px;
+  transition: border-color 0.12s;
+}
+.metric-card:hover { border-color: #2d4a6e; }
+.metric-val { font-size: 18px; font-weight: 600; color: #e2e8f0; line-height: 1; font-variant-numeric: tabular-nums; }
+.metric-val.good   { color: #34d399; }
+.metric-val.warn   { color: #fbbf24; }
+.metric-val.danger { color: #f87171; }
+.metric-val.blue   { color: #60a5fa; }
+.metric-lbl  { font-size: 10px; color: #4a6080; margin-top: 3px; }
+.metric-delta { font-size: 10px; color: #64748b; margin-top: 2px; }
+
+/* ── Toggle ── */
+.toggle {
+  width: 28px; height: 16px;
+  background: #1e2d4a; border-radius: 8px;
+  position: relative; cursor: pointer; flex-shrink: 0;
+  transition: background 0.12s;
+  border: none; padding: 0;
+}
+.toggle.on { background: #1d4ed8; }
+.toggle::after {
+  content: ''; position: absolute;
+  width: 12px; height: 12px; background: #fff;
+  border-radius: 50%; top: 2px; left: 2px;
+  transition: left 0.12s;
+}
+.toggle.on::after { left: 14px; }
+
+/* ── FilterChip ── */
+.filter-chip {
+  padding: 3px 8px; border-radius: 12px; font-size: 10px;
+  border: 1px solid #1e2d4a; color: #64748b; cursor: pointer;
+  background: #111827; transition: all 0.12s;
+  font-family: inherit;
+}
+.filter-chip:hover { border-color: #3b82f6; color: #93c5fd; }
+.filter-chip.active { border-color: #3b82f6; color: #93c5fd; background: rgba(30,58,95,0.35); }
+
+/* ── Mini bar chart ── */
+.mini-bar-row { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+.mini-bar-name { font-size: 10px; color: #64748b; width: 68px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-bar-track { flex: 1; height: 5px; background: #1e2d4a; border-radius: 3px; overflow: hidden; }
+.mini-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+.mini-bar-score { font-size: 10px; color: #64748b; width: 30px; text-align: right; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; }
+
+/* ── NodeCard ── */
+.node-card {
+  background: #111827; border: 1px solid #1e2d4a; border-radius: 8px;
+  padding: 10px 12px; cursor: pointer; transition: all 0.12s;
+}
+.node-card:hover { border-color: #3b82f6; background: #152033; }
+.node-card.selected { border-color: #60a5fa; }
+.node-card.crit { border-left: 3px solid #ef4444; }
+.node-card.high { border-left: 3px solid #f97316; }
+.node-card.med  { border-left: 3px solid #eab308; }
+.node-card.low  { border-left: 3px solid #22c55e; }
+
+.node-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }
+.node-name { font-size: 12px; font-weight: 500; color: #cbd5e1; }
+.node-sub { font-size: 10px; color: #4a6080; margin-bottom: 4px; }
+
+.node-metrics { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin-top: 6px; }
+.node-metric { background: #0a0e1a; border-radius: 4px; padding: 4px 6px; text-align: center; }
+.node-metric-val { font-size: 11px; font-weight: 600; color: #e2e8f0; }
+.node-metric-lbl { font-size: 9px; color: #3d5470; margin-top: 1px; }
+
+/* ── Badges ── */
+.badge { font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+.badge-crit { background: #7f1d1d; color: #fca5a5; }
+.badge-high { background: #7c2d12; color: #fdba74; }
+.badge-med  { background: #713f12; color: #fde68a; }
+.badge-low  { background: #14532d; color: #86efac; }
+
+/* ── GaugeRing ── */
+.gauge-wrap { display: flex; justify-content: center; }
+.gauge-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.gauge-stat { background: #0a0e1a; border-radius: 6px; padding: 6px 8px; }
+.gauge-stat-val { font-size: 14px; font-weight: 600; color: #60a5fa; }
+.gauge-stat-lbl { font-size: 9px; color: #3d5470; margin-top: 1px; }
+
+/* ── SimRow ── */
+.sim-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid #1a2640; font-size: 11px; }
+.sim-row:last-child { border: none; }
+.sim-lbl { color: #64748b; }
+.sim-val { font-weight: 500; }
+.sim-val.red { color: #fca5a5; }
+.sim-val.grn { color: #34d399; }
+.sim-val.warn { color: #fbbf24; }
+
+/* ── LoadingPane / ErrorPane ── */
+.loading-pane, .error-pane {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 24px; gap: 8px;
+  color: #4a6080; font-size: 12px; text-align: center;
+}
+.error-pane { color: #f87171; }
+
+/* ── Action button ── */
+.action-btn {
+  width: 100%; padding: 8px; background: #1e3a5f;
+  border: 1px solid #2d5a9e; border-radius: 6px;
+  color: #60a5fa; font-size: 12px; cursor: pointer;
+  font-weight: 500; font-family: inherit; text-align: center;
+  transition: all 0.12s;
+}
+.action-btn:hover { background: #1d4ed8; border-color: #3b82f6; }
+.action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.action-btn.danger { background: #7f1d1d; border-color: #ef4444; color: #fca5a5; }
+.action-btn.danger:hover { background: #991b1b; }
+
+/* ── Panel layout helpers ── */
+.panel-section { padding: 12px 14px; border-bottom: 1px solid #1a2640; }
+.layer-row { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; }
+.layer-left { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94a3b8; }
+.layer-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+/* ── Right panel tabs ── */
+.rp-tabs { display: flex; border-bottom: 1px solid #1e2d4a; flex-shrink: 0; }
+.rp-tab { flex: 1; padding: 8px 0; font-size: 11px; text-align: center; cursor: pointer; color: #4a6080; border-bottom: 2px solid transparent; border: none; background: none; font-family: inherit; transition: all 0.12s; }
+.rp-tab:hover { color: #94a3b8; }
+.rp-tab.active { color: #60a5fa; border-bottom: 2px solid #3b82f6; }
+
+/* ── Map buttons ── */
+.map-btn { width: 28px; height: 28px; background: #111827; border: 1px solid #1e2d4a; border-radius: 6px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #64748b; font-size: 14px; transition: all 0.12s; }
+.map-btn:hover { background: #1e2d4a; color: #93c5fd; }
+
+/* ── Scrollbar styling ── */
+.panel-scroll::-webkit-scrollbar { width: 3px; }
+.panel-scroll::-webkit-scrollbar-track { background: #0a0e1a; }
+.panel-scroll::-webkit-scrollbar-thumb { background: #1e2d4a; border-radius: 2px; }
+
+/* ── Filter row ── */
+.filter-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+
+/* ── Sim panel box ── */
+.sim-panel { background: #111827; border: 1px solid #1e2d4a; border-radius: 8px; padding: 10px 12px; }
+.sim-title { font-size: 11px; color: #64748b; margin-bottom: 8px; font-weight: 500; }
+
+/* ── Resilience gauge card ── */
+.resilience-gauge { background: #111827; border: 1px solid #1e2d4a; border-radius: 8px; padding: 12px; }
+.gauge-title { font-size: 11px; color: #64748b; margin-bottom: 10px; font-weight: 500; }

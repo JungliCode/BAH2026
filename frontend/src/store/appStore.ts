@@ -1,10 +1,10 @@
-// frontend/src/store/appStore.ts
-// =================================
-// Zustand global state — graph data, alerts, simulation state.
-// Keeping state here decouples API calls from component trees.
+// store/appStore.ts — Complete Zustand store, sliced by concern
+// No cross-tab re-renders: each slice is independently subscribed.
 
 import { create } from 'zustand'
 import { devtools } from 'zustand/middleware'
+
+// ── Domain types ────────────────────────────────────────────────────────────
 
 export interface GraphStats {
   n_nodes: number
@@ -26,10 +26,13 @@ export interface ResilienceReport {
   n_edges: number
   alert: string | null
   is_healthy: boolean
+  computed_at?: string
 }
 
 export interface SimulationResult {
   removed: string
+  remove_type: 'node' | 'edge'
+  scenario: string
   fiedler_drop: number
   fiedler_before: number
   fiedler_after: number
@@ -37,6 +40,7 @@ export interface SimulationResult {
   n_components_after: number
   path_length_increase_pct: number
   disconnected_nodes: string[]
+  alt_route_found: boolean
 }
 
 export interface Alert {
@@ -52,9 +56,23 @@ export interface CriticalNode {
   lon: number
   betweenness: number
   closeness: number
+  eigenvector?: number
   flood_risk_score: number
   criticality_score: number
   rank: number
+  name?: string        // landmark name if available
+  degree?: number
+}
+
+export interface PipelineStage {
+  stage: number
+  name: string
+  status: 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+  started_at?: string
+  completed_at?: string
+  duration_s?: number
+  output_files?: string[]
+  error?: string
 }
 
 export interface LayerState {
@@ -66,87 +84,65 @@ export interface LayerState {
   satelliteImg: boolean
 }
 
-interface AppState {
-  // Connection
+export type SimScenario = 'flood' | 'earthquake' | 'targeted'
+export type TabId = 'map' | 'graph' | 'stress' | 'satellite' | 'report'
+
+// ── Store interface ──────────────────────────────────────────────────────────
+
+interface AppStore {
+  // ── Global / WS ────────────────────────────────────────────────────────────
   wsConnected: boolean
   setWsConnected: (v: boolean) => void
 
-  // Graph
+  // ── Tab 1: Map ─────────────────────────────────────────────────────────────
   graphStats: GraphStats | null
   setGraphStats: (s: GraphStats) => void
+  layers: LayerState
+  toggleLayer: (key: keyof LayerState) => void
+  activeZone: string
+  setActiveZone: (z: string) => void
 
-  // Resilience
+  // ── Tab 2: Graph Analysis ──────────────────────────────────────────────────
   resilienceReport: ResilienceReport | null
   setResilienceReport: (r: ResilienceReport) => void
-
-  // Critical nodes
   criticalNodes: CriticalNode[]
-  setCriticalNodes: (nodes: CriticalNode[]) => void
+  setCriticalNodes: (n: CriticalNode[]) => void
 
-  // Simulation
+  // ── Tab 3: Stress Test ─────────────────────────────────────────────────────
   selectedNode: string | null
   setSelectedNode: (id: string | null) => void
   simulationResult: SimulationResult | null
   setSimulationResult: (r: SimulationResult | null) => void
   simulating: boolean
   setSimulating: (v: boolean) => void
+  scenario: SimScenario
+  setScenario: (s: SimScenario) => void
 
-  // Alerts
+  // ── Tab 5: Pipeline ────────────────────────────────────────────────────────
+  pipelineStages: PipelineStage[]
+  setPipelineStages: (stages: PipelineStage[]) => void
+  runningStage: number | null
+  setRunningStage: (n: number | null) => void
+
+  // ── Global Alerts ──────────────────────────────────────────────────────────
   alerts: Alert[]
-  addAlert: (alert: Omit<Alert, 'id' | 'timestamp'>) => void
+  addAlert: (a: Omit<Alert, 'id' | 'timestamp'>) => void
   dismissAlert: (id: string) => void
   clearAlerts: () => void
-
-  // Map layers and Zone
-  layers: LayerState
-  toggleLayer: (key: keyof LayerState) => void
-  activeZone: string
-  setActiveZone: (zone: string) => void
 }
 
-let alertIdCounter = 0
+let alertId = 0
 
-export const useAppStore = create<AppState>()(
+export const useAppStore = create<AppStore>()(
   devtools(
-    (set, get) => ({
-      // Connection
+    (set) => ({
+      // ── WS ───────────────────────────────────────────────────────────────
       wsConnected: false,
       setWsConnected: (v) => set({ wsConnected: v }),
 
-      // Graph
+      // ── Map ──────────────────────────────────────────────────────────────
       graphStats: null,
       setGraphStats: (s) => set({ graphStats: s }),
-
-      // Resilience
-      resilienceReport: null,
-      setResilienceReport: (r) => set({ resilienceReport: r }),
-
-      // Critical nodes
-      criticalNodes: [],
-      setCriticalNodes: (nodes) => set({ criticalNodes: nodes }),
-
-      // Simulation
-      selectedNode: null,
-      setSelectedNode: (id) => set({ selectedNode: id, simulationResult: null }),
-      simulationResult: null,
-      setSimulationResult: (r) => set({ simulationResult: r }),
-      simulating: false,
-      setSimulating: (v) => set({ simulating: v }),
-
-      // Alerts
-      alerts: [],
-      addAlert: (alert) =>
-        set((state) => ({
-          alerts: [
-            ...state.alerts.slice(-19), // keep last 20
-            { ...alert, id: String(++alertIdCounter), timestamp: Date.now() },
-          ],
-        })),
-      dismissAlert: (id) =>
-        set((state) => ({ alerts: state.alerts.filter((a) => a.id !== id) })),
-      clearAlerts: () => set({ alerts: [] }),
-
-      // Map layers and Zone
       layers: {
         criticalRoads: true,
         highRiskNodes: true,
@@ -156,12 +152,45 @@ export const useAppStore = create<AppState>()(
         satelliteImg: false,
       },
       toggleLayer: (key) =>
-        set((s) => ({
-          layers: { ...s.layers, [key]: !s.layers[key] },
-        })),
+        set((s) => ({ layers: { ...s.layers, [key]: !s.layers[key] } })),
       activeZone: 'All zones',
-      setActiveZone: (zone) => set({ activeZone: zone }),
+      setActiveZone: (z) => set({ activeZone: z }),
+
+      // ── Graph Analysis ────────────────────────────────────────────────────
+      resilienceReport: null,
+      setResilienceReport: (r) => set({ resilienceReport: r }),
+      criticalNodes: [],
+      setCriticalNodes: (n) => set({ criticalNodes: n }),
+
+      // ── Stress Test ───────────────────────────────────────────────────────
+      selectedNode: null,
+      setSelectedNode: (id) => set({ selectedNode: id, simulationResult: null }),
+      simulationResult: null,
+      setSimulationResult: (r) => set({ simulationResult: r }),
+      simulating: false,
+      setSimulating: (v) => set({ simulating: v }),
+      scenario: 'flood',
+      setScenario: (s) => set({ scenario: s }),
+
+      // ── Pipeline ──────────────────────────────────────────────────────────
+      pipelineStages: [],
+      setPipelineStages: (stages) => set({ pipelineStages: stages }),
+      runningStage: null,
+      setRunningStage: (n) => set({ runningStage: n }),
+
+      // ── Alerts ────────────────────────────────────────────────────────────
+      alerts: [],
+      addAlert: (a) =>
+        set((s) => ({
+          alerts: [
+            ...s.alerts.slice(-19),
+            { ...a, id: String(++alertId), timestamp: Date.now() },
+          ],
+        })),
+      dismissAlert: (id) =>
+        set((s) => ({ alerts: s.alerts.filter((a) => a.id !== id) })),
+      clearAlerts: () => set({ alerts: [] }),
     }),
-    { name: 'road-resilience' }
+    { name: 'isro-rr' }
   )
 )

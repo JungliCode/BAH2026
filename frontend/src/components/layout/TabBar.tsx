@@ -1,18 +1,10 @@
-// components/layout/TabBar.tsx
-// ==============================
-// Secondary navigation tab bar (below top bar).
-// Each tab renders a different main view; managed by parent via activeTab state.
+// components/layout/TabBar.tsx — Updated for new TabId type
 
 import React from 'react'
 import './TabBar.css'
+import type { TabId } from '@/store/appStore'
 
-export type TabId = 'map' | 'graph' | 'stress' | 'satellite' | 'report'
-
-interface Tab {
-  id: TabId
-  icon: string
-  label: string
-}
+interface Tab { id: TabId; icon: string; label: string }
 
 const TABS: Tab[] = [
   { id: 'map',       icon: '🗺',  label: 'Road Map' },
@@ -22,12 +14,9 @@ const TABS: Tab[] = [
   { id: 'report',    icon: '📋',  label: 'Report' },
 ]
 
-interface TabBarProps {
-  activeTab: TabId
-  onChange: (id: TabId) => void
-}
+interface Props { activeTab: TabId; onChange: (id: TabId) => void }
 
-export default function TabBar({ activeTab, onChange }: TabBarProps) {
+export default function TabBar({ activeTab, onChange }: Props) {
   return (
     <nav className="tabbar" role="tablist" aria-label="Main navigation">
       {TABS.map((tab, i) => (
@@ -38,7 +27,6 @@ export default function TabBar({ activeTab, onChange }: TabBarProps) {
             role="tab"
             id={`tab-${tab.id}`}
             aria-selected={activeTab === tab.id}
-            aria-controls={`panel-${tab.id}`}
             onClick={() => onChange(tab.id)}
           >
             <span aria-hidden="true">{tab.icon}</span>

@@ -1,105 +1,73 @@
-// frontend/src/hooks/useWebSocket.ts
-// =====================================
-// Custom hook for the live WebSocket connection to the backend.
-// Handles reconnection, heartbeat, and dispatches messages to the store.
+// hooks/useWebSocket.ts — Auto-reconnect WS, dispatches events to Zustand store
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/appStore'
+import { WS_URL } from '@/api/client'
 
-const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8000'
-const RECONNECT_DELAY_MS = 3000
-const MAX_RECONNECTS = 10
+const WS_ENDPOINT = `${WS_URL}/api/v1/ws/alerts`
 
 export function useWebSocket() {
+  const setWsConnected = useAppStore((s) => s.setWsConnected)
+  const addAlert = useAppStore((s) => s.addAlert)
+  const setResilienceReport = useAppStore((s) => s.setResilienceReport)
+  const setSimulationResult = useAppStore((s) => s.setSimulationResult)
+  const setSimulating = useAppStore((s) => s.setSimulating)
+
   const wsRef = useRef<WebSocket | null>(null)
-  const reconnectCount = useRef(0)
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retries = useRef(0)
 
-  const {
-    setWsConnected,
-    setGraphStats,
-    setSimulationResult,
-    setSimulating,
-    addAlert,
-  } = useAppStore()
-
-  const handleMessage = useCallback((event: MessageEvent) => {
+  const connect = () => {
     try {
-      const msg = JSON.parse(event.data)
-      switch (msg.type) {
-        case 'connected':
-          if (msg.graph_stats) setGraphStats(msg.graph_stats)
-          break
-        case 'simulation_started':
-          setSimulating(true)
-          break
-        case 'simulation_result':
-          setSimulating(false)
-          setSimulationResult(msg.data)
-          if (msg.data.fiedler_drop > 0.05) {
-            addAlert({
-              severity: 'critical',
-              message: `Removing node ${msg.node_id} drops Fiedler value by ${(msg.data.fiedler_drop * 100).toFixed(1)}%`,
-            })
+      const ws = new WebSocket(WS_ENDPOINT)
+      wsRef.current = ws
+
+      ws.onopen = () => {
+        setWsConnected(true)
+        retries.current = 0
+      }
+
+      ws.onclose = () => {
+        setWsConnected(false)
+        // Exponential back-off: 1s, 2s, 4s … max 30s
+        const delay = Math.min(1000 * 2 ** retries.current, 30_000)
+        retries.current++
+        retryRef.current = setTimeout(connect, delay)
+      }
+
+      ws.onerror = () => ws.close()
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data)
+          switch (msg.type) {
+            case 'alert':
+              addAlert({ severity: msg.severity ?? 'info', message: msg.message })
+              break
+            case 'resilience':
+              setResilienceReport(msg.data)
+              break
+            case 'simulation_update':
+              setSimulationResult(msg.data)
+              setSimulating(false)
+              break
+            case 'heartbeat':
+              setWsConnected(true)
+              break
           }
-          break
-        case 'alert':
-          addAlert({ severity: msg.severity, message: msg.message })
-          break
-        case 'stats':
-          setGraphStats(msg.data)
-          break
-        case 'ping':
-          wsRef.current?.send(JSON.stringify({ type: 'pong' }))
-          break
-        default:
-          break
+        } catch {}
       }
     } catch {
-      // Ignore malformed messages
-    }
-  }, [setWsConnected, setGraphStats, setSimulationResult, setSimulating, addAlert])
-
-  const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) return
-
-    const ws = new WebSocket(`${WS_URL}/api/v1/ws/alerts`)
-    wsRef.current = ws
-
-    ws.onopen = () => {
-      setWsConnected(true)
-      reconnectCount.current = 0
-      console.log('[WS] Connected')
-    }
-    ws.onmessage = handleMessage
-    ws.onclose = () => {
+      // WebSocket not available (dev without backend)
       setWsConnected(false)
-      console.log('[WS] Disconnected')
-      if (reconnectCount.current < MAX_RECONNECTS) {
-        reconnectCount.current++
-        reconnectTimer.current = setTimeout(connect, RECONNECT_DELAY_MS)
-      }
     }
-    ws.onerror = () => ws.close()
-  }, [handleMessage, setWsConnected])
-
-  const send = useCallback((msg: object) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(msg))
-    }
-  }, [])
-
-  const simulateNode = useCallback((nodeId: string) => {
-    send({ type: 'simulate_node', node_id: nodeId })
-  }, [send])
+  }
 
   useEffect(() => {
     connect()
     return () => {
-      if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
+      if (retryRef.current) clearTimeout(retryRef.current)
       wsRef.current?.close()
     }
-  }, [connect])
-
-  return { send, simulateNode }
+  }, [])
 }
