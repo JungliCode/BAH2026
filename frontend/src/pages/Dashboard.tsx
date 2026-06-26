@@ -1,78 +1,49 @@
 // frontend/src/pages/Dashboard.tsx
 // ==================================
-// Main dashboard page — stitches together map, metrics, and sidebar.
+// Main entry point for the Dashboard layout.
+// Assembles LeftPanel, MapArea, RightPanel, TopBar, and BottomBar into the exact
+// 3-column + top/bottom flex grid matching the ISRO mockup.
 
-import React, { useEffect } from 'react'
-import { useAppStore } from '@/store/appStore'
-import { useWebSocket } from '@/hooks/useWebSocket'
-import { useResilienceReport, useGatekeeper, useGraphStats } from '@/api/client'
-import MapView from '@/components/map/MapView'
-import MetricsPanel from '@/components/charts/MetricsPanel'
-import SimulationPanel from '@/components/simulation/SimulationPanel'
-import AlertBanner from '@/components/ui/AlertBanner'
-import { Activity, Wifi, WifiOff } from 'lucide-react'
+import React, { useState } from 'react'
+import TopBar from '@/components/layout/TopBar'
+import TabBar, { TabId } from '@/components/layout/TabBar'
+import BottomBar from '@/components/layout/BottomBar'
+import LeftPanel from '@/components/panels/LeftPanel'
+import MapArea from '@/components/panels/MapArea'
+import RightPanel from '@/components/panels/RightPanel'
 
 export default function Dashboard() {
-  const { simulateNode } = useWebSocket()
-  const wsConnected = useAppStore((s) => s.wsConnected)
-  const alerts = useAppStore((s) => s.alerts)
-  const setResilienceReport = useAppStore((s) => s.setResilienceReport)
-  const setCriticalNodes = useAppStore((s) => s.setCriticalNodes)
-  const setGraphStats = useAppStore((s) => s.setGraphStats)
-
-  const { data: resilience } = useResilienceReport()
-  const { data: gatekeeper } = useGatekeeper(50)
-  const { data: stats } = useGraphStats()
-
-  // Sync API data into store
-  useEffect(() => { if (resilience) setResilienceReport(resilience) }, [resilience])
-  useEffect(() => { if (gatekeeper?.nodes) setCriticalNodes(gatekeeper.nodes) }, [gatekeeper])
-  useEffect(() => { if (stats) setGraphStats(stats) }, [stats])
+  const [activeTab, setActiveTab] = useState<TabId>('map')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 16 }}>
-      {/* Header status bar */}
-      <div className="header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Activity size={20} color="var(--color-primary)" />
-          <h1 style={{ fontSize: '1rem', fontWeight: 600 }}>
-            Road Resilience — Bengaluru
-          </h1>
-          <span className="badge badge-info">ISRO BAH 2026</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {wsConnected
-            ? <><Wifi size={14} color="var(--color-success)" /><span style={{ fontSize: '0.75rem', color: 'var(--color-success)' }}>Live</span></>
-            : <><WifiOff size={14} color="var(--color-danger)" /><span style={{ fontSize: '0.75rem', color: 'var(--color-danger)' }}>Offline</span></>
-          }
-        </div>
-      </div>
-
-      {/* Alert banners */}
-      <div style={{ padding: '0 24px' }}>
-        {alerts.filter(a => a.severity === 'critical').slice(0, 2).map(alert => (
-          <AlertBanner key={alert.id} alert={alert} />
-        ))}
-      </div>
-
-      {/* Main grid */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: '1fr 380px',
-        gap: 16,
-        padding: '0 24px 24px',
-        flex: 1,
-        minHeight: 0,
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100vw' }}>
+      
+      <TopBar />
+      <TabBar activeTab={activeTab} onChange={setActiveTab} />
+      
+      {/* ── Main content area ── */}
+      <main style={{ 
+        display: 'flex', 
+        flex: 1, 
+        minHeight: 0, 
+        overflow: 'hidden',
+        background: 'var(--bg-void)' 
       }}>
-        {/* Left — Map */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <MetricsPanel />
-          <MapView onNodeClick={simulateNode} style={{ flex: 1 }} />
-        </div>
+        {activeTab === 'map' ? (
+          <>
+            <LeftPanel />
+            <MapArea />
+            <RightPanel />
+          </>
+        ) : (
+          <div style={{ padding: 24, color: 'var(--text-muted)' }}>
+            Module '{activeTab}' is currently under development for ISRO BAH 2026.
+          </div>
+        )}
+      </main>
 
-        {/* Right — Simulation + Gatekeeper */}
-        <SimulationPanel />
-      </div>
+      <BottomBar />
+
     </div>
   )
 }

@@ -1,0 +1,147 @@
+/* MapArea.css */
+
+.map-area {
+  background: var(--bg-map);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0; /* allows grid 1fr to shrink */
+  overflow: hidden;
+}
+
+.map-canvas {
+  flex: 1;
+  background: var(--bg-map);
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Simulated map bg ── */
+.map-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(19, 28, 46, 0.5) 39px, rgba(19, 28, 46, 0.5) 40px),
+    repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(19, 28, 46, 0.5) 39px, rgba(19, 28, 46, 0.5) 40px);
+  opacity: 0.6;
+}
+
+/* ── Road network lines - SVG overlay ── */
+.map-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+}
+
+/* ── Map controls ── */
+.map-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 20;
+}
+
+/* ── Bengaluru label ── */
+.map-city-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.city-name {
+  font-size: 16px;
+  color: rgba(126, 200, 240, 0.2);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* ── Legend ── */
+.map-legend {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background: rgba(12, 18, 32, 0.85);
+  border: 1px solid var(--border-panel);
+  border-radius: 8px;
+  padding: 8px 12px;
+  backdrop-filter: blur(4px);
+  z-index: 20;
+}
+
+.legend-title {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.legend-line {
+  width: 20px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+/* ── Compass ── */
+.map-compass {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(12, 18, 32, 0.85);
+  border: 1px solid var(--border-panel);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--text-dim);
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+  z-index: 20;
+}
+
+/* ── Scale bar ── */
+.map-scale {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(12, 18, 32, 0.85);
+  border: 1px solid var(--border-panel);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  backdrop-filter: blur(4px);
+  z-index: 20;
+}
+
+/* Ensure map container allows pointer events through */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+}

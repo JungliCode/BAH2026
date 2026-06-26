@@ -1,0 +1,58 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  /* ── Surface colours (exactly from mockup) ── */
+  --bg-void:          #0a0e1a;    /* page background */
+  --bg-topbar:        #0f1629;    /* topbar */
+  --bg-tabs:          #0c1220;    /* tab bar */
+  --bg-panel:         #0c1220;    /* left/right panels */
+  --bg-card:          #111827;    /* cards inside panels */
+  --bg-inset:         #0a0e1a;    /* inner metric cells */
+  --bg-map:           #0d1117;    /* map area */
+
+  /* ── Borders ── */
+  --border-panel:     #1e2d4a;    /* panel borders */
+  --border-section:   #1a2640;    /* section dividers */
+  --border-card:      #1e2d4a;    /* card borders */
+
+  /* ── Text ── */
+  --text-primary:     #e2e8f0;
+  --text-secondary:   #cbd5e1;
+  --text-muted:       #64748b;
+  --text-dim:         #4a6080;
+  --text-dimmer:      #3d5470;
+
+  /* ── Brand ── */
+  --brand-blue:       #3b82f6;
+  --brand-blue-dim:   #1d4ed8;
+  --brand-blue-glow:  #60a5fa;
+  --brand-teal:       #7ec8f0;
+
+  /* ── Status / criticality ── */
+  --red:              #ef4444;
+  --red-bg:           #7f1d1d;
+  --red-text:         #fca5a5;
+  --orange:           #f97316;
+  --orange-bg:        #7c2d12;
+  --orange-text:      #fdba74;
+  --yellow:           #eab308;
+  --yellow-bg:        #713f12;
+  --yellow-text:      #fde68a;
+  --green:            #22c55e;
+  --green-dim:        #34d399;
+
+  /* ── Spacing & Sizing ── */
+  --topbar-h:         48px;
+  --tabbar-h:         36px;
+  --bottombar-h:      40px;
+  --left-panel-w:     260px;
+  --right-panel-w:    280px;
+
+  /* ── Typography ── */
+  --font:             'Inter', -apple-system, sans-serif;
+  --font-mono:        'JetBrains Mono', monospace;
+
+  /* ── Transitions ── */
+  --t-fast:           0.12s ease;
+  --t-normal:         0.2s ease;
+}

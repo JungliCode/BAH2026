@@ -57,6 +57,15 @@ export interface CriticalNode {
   rank: number
 }
 
+export interface LayerState {
+  criticalRoads: boolean
+  highRiskNodes: boolean
+  roadNetwork: boolean
+  floodZones: boolean
+  demElevation: boolean
+  satelliteImg: boolean
+}
+
 interface AppState {
   // Connection
   wsConnected: boolean
@@ -88,13 +97,11 @@ interface AppState {
   dismissAlert: (id: string) => void
   clearAlerts: () => void
 
-  // Map layers
-  showHeatmap: boolean
-  toggleHeatmap: () => void
-  showCriticalNodes: boolean
-  toggleCriticalNodes: () => void
-  showRoadNetwork: boolean
-  toggleRoadNetwork: () => void
+  // Map layers and Zone
+  layers: LayerState
+  toggleLayer: (key: keyof LayerState) => void
+  activeZone: string
+  setActiveZone: (zone: string) => void
 }
 
 let alertIdCounter = 0
@@ -139,13 +146,21 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ alerts: state.alerts.filter((a) => a.id !== id) })),
       clearAlerts: () => set({ alerts: [] }),
 
-      // Map layers
-      showHeatmap: true,
-      toggleHeatmap: () => set((s) => ({ showHeatmap: !s.showHeatmap })),
-      showCriticalNodes: true,
-      toggleCriticalNodes: () => set((s) => ({ showCriticalNodes: !s.showCriticalNodes })),
-      showRoadNetwork: true,
-      toggleRoadNetwork: () => set((s) => ({ showRoadNetwork: !s.showRoadNetwork })),
+      // Map layers and Zone
+      layers: {
+        criticalRoads: true,
+        highRiskNodes: true,
+        roadNetwork: true,
+        floodZones: false,
+        demElevation: false,
+        satelliteImg: false,
+      },
+      toggleLayer: (key) =>
+        set((s) => ({
+          layers: { ...s.layers, [key]: !s.layers[key] },
+        })),
+      activeZone: 'All zones',
+      setActiveZone: (zone) => set({ activeZone: zone }),
     }),
     { name: 'road-resilience' }
   )
