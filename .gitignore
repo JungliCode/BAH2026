@@ -79,3 +79,4 @@ road_resilience.db
 celerybeat-schedule
 celerybeat.pid
 lightning_logs/
+*.pth
