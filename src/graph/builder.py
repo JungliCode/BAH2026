@@ -17,10 +17,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import networkx as nx
 import numpy as np
-from shapely.geometry import LineString, Point, shape
+from shapely.geometry import LineString, MultiLineString, Point, shape
 
 from src.config.constants import DEFAULT_ROAD_WIDTH_M, GRAPH_CRS
 from src.config.paths import PATHS
@@ -46,7 +47,7 @@ class RoadGraphBuilder:
 
     # ── Public API ────────────────────────────────────────────────────────────
 
-    def build_from_geojson(self, geojson_path: Path) -> nx.MultiDiGraph:
+    def build_from_geojson(self, geojson_path: Path) -> nx.MultiDiGraph[Any]:
         """
         Load a GeoJSON file and construct a weighted directed road graph.
         Returns the complete NetworkX graph.
@@ -57,20 +58,28 @@ class RoadGraphBuilder:
             fc = json.load(f)
 
         features = fc.get("features", [])
-        G = nx.MultiDiGraph(crs=GRAPH_CRS, source=str(geojson_path))
+        return self.build_from_features(features, source_name=str(geojson_path))
+
+    def build_from_features(self, features: list[dict], source_name: str = "in_memory") -> nx.MultiDiGraph[Any]:
+        """
+        Construct a weighted directed road graph directly from in-memory GeoJSON features.
+        Returns the complete NetworkX graph.
+        """
+        G = nx.MultiDiGraph(crs=GRAPH_CRS, source=source_name)
 
         edges_added = 0
         for feat in features:
             geom = shape(feat["geometry"])
             props = feat.get("properties", {})
 
-            if geom.geom_type == "LineString":
+            if isinstance(geom, LineString):
                 self._add_linestring_edge(G, geom, props)
                 edges_added += 1
-            elif geom.geom_type == "MultiLineString":
+            elif isinstance(geom, MultiLineString):
                 for part in geom.geoms:
-                    self._add_linestring_edge(G, part, props)
-                    edges_added += 1
+                    if isinstance(part, LineString):
+                        self._add_linestring_edge(G, part, props)
+                        edges_added += 1
 
         log.info(
             "graph_built",
@@ -80,7 +89,7 @@ class RoadGraphBuilder:
         )
         return G
 
-    def build_from_osm_graphml(self, graphml_path: Path) -> nx.MultiDiGraph:
+    def build_from_osm_graphml(self, graphml_path: Path) -> nx.MultiDiGraph[Any]:
         """
         Load an OSMnx-exported GraphML as the validation ground-truth graph.
         Normalises attribute names to match our schema.
@@ -98,7 +107,7 @@ class RoadGraphBuilder:
 
     def _add_linestring_edge(
         self,
-        G: nx.MultiDiGraph,
+        G: nx.MultiDiGraph[Any],
         line: LineString,
         props: dict,
     ) -> None:
@@ -114,7 +123,8 @@ class RoadGraphBuilder:
         v = self._get_or_create_node(G, end_lat, end_lon)
 
         length_m = geodesic_length_m(start_lat, start_lon, end_lat, end_lon)
-        width_m = float(props.get("width", DEFAULT_ROAD_WIDTH_M))
+        raw_width = props.get("width")
+        width_m = float(raw_width) if raw_width is not None else float(DEFAULT_ROAD_WIDTH_M)
         highway = props.get("highway", "unclassified")
         osm_id = props.get("osm_id", None)
 

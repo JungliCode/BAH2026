@@ -121,29 +121,7 @@ class RoadSegFormer(nn.Module):
         outputs = self.model(pixel_values=pixel_values)
         return outputs.logits   # (B, 2, H//4, W//4)
 
-    def predict_mask(
-        self,
-        pixel_values: torch.Tensor,
-        threshold: float = 0.5,
-    ) -> torch.Tensor:
-        """
-        Full-resolution binary road mask prediction.
-        Returns uint8 tensor of shape (B, H, W) with values 0 or 1.
-        """
-        self.eval()
-        with torch.no_grad():
-            logits = self(pixel_values)               # (B, 2, H//4, W//4)
-            # Upsample to input resolution
-            upsampled = nn.functional.interpolate(
-                logits,
-                size=pixel_values.shape[-2:],         # (H, W)
-                mode="bilinear",
-                align_corners=False,
-            )
-            probs = torch.softmax(upsampled, dim=1)   # (B, 2, H, W)
-            road_probs = probs[:, 1, :, :]            # (B, H, W)
-            binary = (road_probs > threshold).to(torch.uint8)
-        return binary
+
 
     # ── Checkpointing ─────────────────────────────────────────────────────────
 
