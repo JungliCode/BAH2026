@@ -66,7 +66,10 @@ class CentralityAnalyser:
         log.info("computing_centrality", metric=metric, n_nodes=self.G.number_of_nodes())
 
         if metric == "betweenness":
-            scores = self._betweenness(sample_k=sample_k, normalise=normalise)
+            k = sample_k
+            if k is not None:
+                k = min(k, self.G.number_of_nodes())
+            scores = self._betweenness(sample_k=k, normalise=normalise)
         elif metric == "closeness":
             scores = self._closeness(normalise=normalise)
         elif metric == "eigenvector":

@@ -29,7 +29,7 @@ TILE_STRIDE: Final[int] = TILE_SIZE - TILE_OVERLAP
 # We use RGB + NIR for road detection (Bands 4, 3, 2, 8)
 S2_BANDS: Final[list[str]] = ["B04", "B03", "B02", "B08"]
 S2_RESOLUTION_M: Final[int] = 10
-S2_MAX_CLOUD_COVER: Final[float] = 20.0          # % — filter cloudy scenes
+S2_MAX_CLOUD_COVER: Final[float] = 80.0          # % — INTENTIONALLY HIGH: We need cloudy scenes to train occlusion-robustness
 
 # Monsoon-aware: pre-monsoon (Jan-May) + post-monsoon (Oct-Dec) date ranges
 S2_PRE_MONSOON_MONTHS: Final[list[int]] = [1, 2, 3, 4, 5]

@@ -122,7 +122,7 @@ class RoadGraphBuilder:
             "length_m": length_m,
             "width_m": width_m,
             "highway": highway,
-            "osm_id": osm_id,
+            "osm_id": osm_id if osm_id is not None else "",
             "flood_risk_score": 0.0,   # filled by weighter.py
             "weight": length_m,         # default weight = length; updated by weighter
             "geometry": line.wkt,

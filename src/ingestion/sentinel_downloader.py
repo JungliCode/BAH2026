@@ -1,216 +1,147 @@
 """
 src/ingestion/sentinel_downloader.py
 =====================================
-Sentinel-2 downloader — sentinelsat client with:
-  • AOI query by Bengaluru bbox
-  • Cloud cover filtering
-  • Monsoon-aware date range selection (pre + post monsoon stacking)
-  • Rate-limited, resumable download with progress bar
-  • MD5 integrity check post-download
-  • Writes entry to data_manifest.json on success
-
-Usage (CLI):
-    rr ingest sentinel --start 2023-01-01 --end 2023-05-31
+Sentinel-2 downloader for CDSE (Copernicus Data Space Ecosystem)
+Uses OData API and pure requests.
 """
-
-from __future__ import annotations
 
 import hashlib
 import json
 import time
+import requests
 from datetime import date, datetime
 from pathlib import Path
-from typing import Iterator
-
-from sentinelsat import SentinelAPI, read_geojson, geojson_to_wkt
-from shapely.geometry import box
 from tqdm import tqdm
 
-from src.config.constants import (
-    BENGALURU_BBOX,
-    S2_BANDS,
-    S2_MAX_CLOUD_COVER,
-    S2_PRE_MONSOON_MONTHS,
-    S2_POST_MONSOON_MONTHS,
-    S2_RESOLUTION_M,
-)
+from src.config.constants import BENGALURU_BBOX, S2_MAX_CLOUD_COVER
 from src.config.paths import PATHS
 from src.config.settings import settings
 from src.utils.logger import get_logger
 
 log = get_logger(__name__, component="sentinel_downloader")
 
-
 class SentinelDownloader:
-    """
-    Manages all Sentinel-2 data acquisition for the road-resilience pipeline.
-
-    Design decisions:
-    - Uses sentinelsat's built-in LTA (Long Term Archive) retry logic.
-    - Downloads only bands needed for road detection (B02, B03, B04, B08).
-    - Validates MD5 checksums before marking download complete.
-    - Idempotent: skips already-downloaded files.
-    """
-
     def __init__(self) -> None:
-        self._api: SentinelAPI | None = None
         self._out_dir: Path = PATHS.raw.sentinel2
         self._out_dir.mkdir(parents=True, exist_ok=True)
         self._manifest_path: Path = PATHS.data_manifest
+        self._token: str | None = None
+        self._token_expires: float = 0
 
-    @property
-    def api(self) -> SentinelAPI:
-        """Lazy-connect to the Copernicus Open Access Hub."""
-        if self._api is None:
-            if not settings.copernicus_user or not settings.copernicus_password:
-                raise EnvironmentError(
-                    "COPERNICUS_USER and COPERNICUS_PASSWORD must be set in .env"
-                )
-            log.info("connecting_to_sentinel_api", url=settings.sentinel_api_url)
-            self._api = SentinelAPI(
-                settings.copernicus_user,
-                settings.copernicus_password,
-                settings.sentinel_api_url,
-            )
-        return self._api
+    def _get_token(self) -> str:
+        """Get or refresh Keycloak OAuth2 token for CDSE."""
+        if self._token and time.time() < self._token_expires - 60:
+            return self._token
+            
+        if not settings.copernicus_user or not settings.copernicus_password:
+            raise EnvironmentError("COPERNICUS_USER and COPERNICUS_PASSWORD must be set in .env")
+            
+        log.info("authenticating_with_cdse", user=settings.copernicus_user)
+        resp = requests.post(
+            "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token",
+            data={
+                "client_id": "cdse-public",
+                "username": settings.copernicus_user,
+                "password": settings.copernicus_password,
+                "grant_type": "password",
+            }
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        self._token = data["access_token"]
+        self._token_expires = time.time() + data["expires_in"]
+        return self._token
 
-    # ── Query ──────────────────────────────────────────────────────────────────
+    def query_bengaluru(self, start_date: date, end_date: date, min_cloud: float = 0.0, max_cloud: float = 20.0, limit: int = 2) -> list[dict]:
+        w, s, e, n = BENGALURU_BBOX
+        polygon = f"POLYGON(({w} {s}, {e} {s}, {e} {n}, {w} {n}, {w} {s}))"
+        start_str = start_date.strftime("%Y-%m-%dT00:00:00.000Z")
+        end_str = end_date.strftime("%Y-%m-%dT23:59:59.000Z")
+        
+        # We enforce T43PHQ which is the exact Sentinel-2 tile covering central Bengaluru
+        filter_str = (
+            f"OData.CSC.Intersects(area=geography'SRID=4326;{polygon}') and "
+            f"ContentDate/Start ge {start_str} and "
+            f"ContentDate/Start le {end_str} and "
+            f"Attributes/OData.CSC.DoubleAttribute/any(att:att/Name eq 'cloudCover' and att/OData.CSC.DoubleAttribute/Value le {max_cloud}) and "
+            f"Attributes/OData.CSC.DoubleAttribute/any(att:att/Name eq 'cloudCover' and att/OData.CSC.DoubleAttribute/Value ge {min_cloud}) and "
+            f"Collection/Name eq 'SENTINEL-2' and "
+            f"contains(Name, 'MSIL2A') and contains(Name, 'T43PHQ')" 
+        )
+        
+        url = f"https://catalogue.dataspace.copernicus.eu/odata/v1/Products?$filter={filter_str}&$top={limit}"
+        log.info("querying_cdse", start=start_str, end=end_str, limit=limit)
+        
+        resp = requests.get(url)
+        resp.raise_for_status()
+        return resp.json().get("value", [])
 
-    def query_bengaluru(
-        self,
-        start_date: date,
-        end_date: date,
-        cloud_cover_max: float = S2_MAX_CLOUD_COVER,
-    ) -> dict:
-        """
-        Query all Sentinel-2 L2A scenes intersecting Bengaluru AOI.
-        Returns an ordered dict of product UUIDs → product metadata.
-        """
-        aoi_wkt = box(*BENGALURU_BBOX).wkt
-        log.info(
-            "querying_sentinel",
-            start=str(start_date),
-            end=str(end_date),
-            cloud_max=cloud_cover_max,
-        )
-        products = self.api.query(
-            area=aoi_wkt,
-            date=(start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d")),
-            platformname="Sentinel-2",
-            producttype="S2MSI2A",
-            cloudcoverpercentage=(0, cloud_cover_max),
-        )
-        log.info("query_complete", n_products=len(products))
-        return products
-
-    def query_monsoon_aware(self, year: int) -> dict:
-        """
-        Query pre-monsoon (Jan–May) AND post-monsoon (Oct–Dec) scenes for a given year.
-        This enables multi-temporal stacking to fill cloud gaps during monsoon season.
-        """
-        pre = self.query_bengaluru(
-            start_date=date(year, 1, 1),
-            end_date=date(year, 5, 31),
-        )
-        post = self.query_bengaluru(
-            start_date=date(year, 10, 1),
-            end_date=date(year, 12, 31),
-        )
-        combined = {**pre, **post}
-        log.info(
-            "monsoon_aware_query",
-            year=year,
-            pre_count=len(pre),
-            post_count=len(post),
-            total=len(combined),
-        )
+    def query_monsoon_aware(self, year: int) -> list[dict]:
+        # 1. Get 2 CLEAR images (0-10% clouds) from Pre-Monsoon (Jan-May)
+        clear_scenes = self.query_bengaluru(date(year, 1, 1), date(year, 5, 31), min_cloud=0.0, max_cloud=10.0, limit=2)
+        
+        # 2. Get 2 CLOUDY images (30-80% clouds) from Monsoon/Post-Monsoon (Jun-Dec) for Occlusion-Robustness
+        cloudy_scenes = self.query_bengaluru(date(year, 6, 1), date(year, 12, 31), min_cloud=30.0, max_cloud=80.0, limit=2)
+        
+        combined = clear_scenes + cloudy_scenes
+        log.info("monsoon_aware_optimized_query", clear_count=len(clear_scenes), cloudy_count=len(cloudy_scenes), total=len(combined))
         return combined
 
-    # ── Download ──────────────────────────────────────────────────────────────
-
-    def download(self, products: dict, rate_limit_s: float = 1.5) -> list[Path]:
-        """
-        Download all products with rate-limiting and resume support.
-        Returns list of downloaded file paths.
-        """
-        downloaded: list[Path] = []
-        for uuid, product_info in tqdm(products.items(), desc="Downloading Sentinel-2"):
-            title = product_info["title"]
-            out_path = self._out_dir / f"{title}.SAFE"
-
+    def download(self, products: list[dict]) -> list[Path]:
+        downloaded = []
+        token = self._get_token()
+        
+        for prod in products:
+            uuid = prod["Id"]
+            title = prod["Name"]
+            out_path = self._out_dir / f"{title}.zip"
+            
             if out_path.exists():
                 log.info("already_exists_skipping", title=title)
                 downloaded.append(out_path)
                 continue
-
-            try:
-                log.info("downloading", title=title, size_mb=product_info.get("size", "?"))
-                self.api.download(uuid, directory_path=str(self._out_dir))
-                self._verify_integrity(uuid, product_info)
-                self._update_manifest(uuid, product_info, out_path)
-                downloaded.append(out_path)
-                time.sleep(rate_limit_s)   # polite rate-limiting
-
-            except Exception as exc:
-                log.error("download_failed", title=title, error=str(exc))
+                
+            download_url = f"https://zipper.dataspace.copernicus.eu/odata/v1/Products({uuid})/$value"
+            log.info("downloading_product", title=title)
+            
+            resp = requests.get(download_url, headers={"Authorization": f"Bearer {token}"}, stream=True)
+            if resp.status_code == 404:
+                log.error("product_not_online", title=title) # Likely moved to LTA
                 continue
-
-        log.info("download_complete", n_downloaded=len(downloaded))
+            resp.raise_for_status()
+            
+            total_size = int(resp.headers.get("content-length", 0))
+            with open(out_path, "wb") as f, tqdm(
+                desc=title[:20],
+                total=total_size,
+                unit="iB",
+                unit_scale=True,
+                unit_divisor=1024,
+            ) as bar:
+                for data in resp.iter_content(chunk_size=1024*1024):
+                    size = f.write(data)
+                    bar.update(size)
+                    
+            self._update_manifest(uuid, prod, out_path)
+            downloaded.append(out_path)
+            
         return downloaded
 
-    # ── Integrity Check ───────────────────────────────────────────────────────
-
-    def _verify_integrity(self, uuid: str, product_info: dict) -> None:
-        """Verify MD5 checksum reported by Copernicus API."""
-        expected_md5 = product_info.get("md5")
-        if not expected_md5:
-            log.warning("no_md5_available", uuid=uuid)
-            return
-
-        title = product_info["title"]
-        file_path = self._out_dir / f"{title}.zip"
-        if not file_path.exists():
-            return
-
-        md5 = hashlib.md5()
-        with open(file_path, "rb") as f:
-            for chunk in iter(lambda: f.read(8192), b""):
-                md5.update(chunk)
-
-        if md5.hexdigest() != expected_md5:
-            raise ValueError(
-                f"MD5 mismatch for {title}: expected {expected_md5}, got {md5.hexdigest()}"
-            )
-        log.info("integrity_ok", title=title)
-
-    # ── Manifest ──────────────────────────────────────────────────────────────
-
-    def _update_manifest(self, uuid: str, product_info: dict, path: Path) -> None:
-        """Append a download record to data_manifest.json."""
+    def _update_manifest(self, uuid: str, prod: dict, path: Path) -> None:
         manifest: dict = {}
         if self._manifest_path.exists():
             with open(self._manifest_path) as f:
                 manifest = json.load(f)
-
+                
         manifest.setdefault("sentinel2", {})[uuid] = {
-            "title": product_info["title"],
+            "title": prod["Name"],
             "path": str(path),
-            "date_downloaded": datetime.utcnow().isoformat(),
-            "cloud_cover": product_info.get("cloudcoverpercentage"),
-            "size_bytes": product_info.get("size"),
+            "date_downloaded": datetime.utcnow().isoformat()
         }
-
         with open(self._manifest_path, "w") as f:
             json.dump(manifest, f, indent=2)
 
-
-# ── Module-level convenience function ─────────────────────────────────────────
-
 def download_bengaluru_scenes(year: int = 2023) -> list[Path]:
-    """
-    Convenience wrapper — download monsoon-aware Sentinel-2 scenes for Bengaluru.
-    Called by pipeline/stage_01_ingest.py.
-    """
     downloader = SentinelDownloader()
     products = downloader.query_monsoon_aware(year)
     return downloader.download(products)

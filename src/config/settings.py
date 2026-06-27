@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # ── Copernicus / Sentinel-2 ────────────────────────────────────────────────
     copernicus_user: str = ""
     copernicus_password: str = ""
-    sentinel_api_url: str = "https://apihub.copernicus.eu/apihub"
+    sentinel_api_url: str = "https://catalogue.dataspace.copernicus.eu/odata/v1"
 
     # ── Kaggle ─────────────────────────────────────────────────────────────────
     kaggle_username: str = ""
