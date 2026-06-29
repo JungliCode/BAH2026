@@ -33,6 +33,7 @@ class PathResponse(BaseModel):
     origin: str
     destination: str
     nodes: list[str] = Field(..., description="Ordered list of node IDs on the path")
+    path_coords: list[list[float]] = Field(default=[], description="List of [lat, lon] coordinates for the path")
     total_length_m: float
     n_hops: int
 

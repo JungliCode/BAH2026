@@ -30,7 +30,7 @@ export default function GridDashboard() {
             <div className="widget-header">REAL-TIME PROCESSING LOGS</div>
             <div className="widget-content" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ padding: '8px', background: 'var(--bg-inset)', borderRadius: '4px', fontFamily: 'monospace', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                Status: <span style={{ color: extractionStatus === 'running' ? 'var(--brand-blue)' : extractionStatus === 'success' ? 'var(--green)' : 'var(--text-muted)', fontWeight: 'bold' }}>{extractionStatus.toUpperCase()}</span>
+                Status: <span style={{ color: extractionStatus === 'running' ? 'var(--brand-blue)' : extractionStatus === 'success' ? 'var(--green)' : extractionStatus === 'error' ? 'var(--red)' : 'var(--text-muted)', fontWeight: 'bold' }}>{extractionStatus.toUpperCase()}</span>
               </div>
               
               <div style={{ flex: 1, background: 'var(--bg-void)', borderRadius: '4px', border: '1px solid var(--border-panel)', padding: '12px', overflowY: 'auto', fontFamily: 'monospace', fontSize: '11px', display: 'flex', flexDirection: 'column', gap: '6px' }}>

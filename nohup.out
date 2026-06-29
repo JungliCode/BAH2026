@@ -24,3 +24,24 @@ INFO:     Waiting for application shutdown.
 2026-06-29 05:29:18 | INFO     | src.api.main | [2m2026-06-28 23:59:18[0m [[32m[1minfo     [0m] [1mapi_shutting_down             [0m [[0m[1m[34msrc.api.main[0m][0m [36mcomponent[0m=[35mapi[0m
 2026-06-29 05:29:18 | INFO     | src.services.graph_service | [2m2026-06-28 23:59:18[0m [[32m[1minfo     [0m] [1mgraph_unloaded                [0m [[0m[1m[34msrc.services.graph_service[0m][0m [36mcomponent[0m=[35mgraph_service[0m
 INFO:     Application shutdown complete.
+INFO:     Started server process [34276]
+INFO:     Waiting for application startup.
+2026-06-29 16:21:54 | INFO     | src.api.main | [2m2026-06-29 10:51:54[0m [[32m[1minfo     [0m] [1mapi_starting                  [0m [[0m[1m[34msrc.api.main[0m][0m [36mcomponent[0m=[35mapi[0m [36menv[0m=[35mdevelopment[0m [36mversion[0m=[35m1.0.0[0m
+2026-06-29 16:21:54 | INFO     | src.services.graph_service | [2m2026-06-29 10:51:54[0m [[32m[1minfo     [0m] [1mloading_final_graph           [0m [[0m[1m[34msrc.services.graph_service[0m][0m [36mcomponent[0m=[35mgraph_service[0m [36mpath[0m=[35mdata/road-resilience/outputs/bengaluru_road_graph.graphml[0m
+2026-06-29 16:21:54 | INFO     | src.graph.serialiser | [2m2026-06-29 10:51:54[0m [[32m[1minfo     [0m] [1mloaded_graphml                [0m [[0m[1m[34msrc.graph.serialiser[0m][0m [36mcomponent[0m=[35mgraph_serialiser[0m [36mnodes[0m=[35m50[0m [36mpath[0m=[35mdata/road-resilience/outputs/bengaluru_road_graph.graphml[0m
+2026-06-29 16:21:54 | INFO     | src.services.graph_service | [2m2026-06-29 10:51:54[0m [[32m[1minfo     [0m] [1mgraph_loaded                  [0m [[0m[1m[34msrc.services.graph_service[0m][0m [36mcomponent[0m=[35mgraph_service[0m [36mn_edges[0m=[35m96[0m [36mn_nodes[0m=[35m50[0m
+2026-06-29 16:21:54 | INFO     | src.api.main | [2m2026-06-29 10:51:54[0m [[32m[1minfo     [0m] [1mapi_ready                     [0m [[0m[1m[34msrc.api.main[0m][0m [36mcomponent[0m=[35mapi[0m [36mhost[0m=[35m0.0.0.0[0m [36mport[0m=[35m8000[0m
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+INFO:     127.0.0.1:45074 - "WebSocket /api/v1/ws/alerts" [accepted]
+2026-06-29 16:22:01 | INFO     | src.api.routers.alerts_router | [2m2026-06-29 10:52:01[0m [[32m[1minfo     [0m] [1mws_connected                  [0m [[0m[1m[34msrc.api.routers.alerts_router[0m][0m [36mactive[0m=[35m1[0m [36mcomponent[0m=[35malerts_router[0m
+INFO:     connection open
+2026-06-29 16:22:03 | INFO     | src.api.routers.alerts_router | [2m2026-06-29 10:52:03[0m [[32m[1minfo     [0m] [1mws_client_disconnected        [0m [[0m[1m[34msrc.api.routers.alerts_router[0m][0m [36mcomponent[0m=[35malerts_router[0m
+2026-06-29 16:22:03 | INFO     | src.api.routers.alerts_router | [2m2026-06-29 10:52:03[0m [[32m[1minfo     [0m] [1mws_disconnected               [0m [[0m[1m[34msrc.api.routers.alerts_router[0m][0m [36mactive[0m=[35m0[0m [36mcomponent[0m=[35malerts_router[0m
+INFO:     connection closed
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-06-29 16:22:45 | INFO     | src.api.main | [2m2026-06-29 10:52:45[0m [[32m[1minfo     [0m] [1mapi_shutting_down             [0m [[0m[1m[34msrc.api.main[0m][0m [36mcomponent[0m=[35mapi[0m
+2026-06-29 16:22:45 | INFO     | src.services.graph_service | [2m2026-06-29 10:52:45[0m [[32m[1minfo     [0m] [1mgraph_unloaded                [0m [[0m[1m[34msrc.services.graph_service[0m][0m [36mcomponent[0m=[35mgraph_service[0m
+INFO:     Application shutdown complete.
+INFO:     Finished server process [34276]

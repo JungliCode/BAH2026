@@ -111,38 +111,43 @@ class RoadGraphBuilder:
         line: LineString,
         props: dict,
     ) -> None:
-        """Add a directed bidirectional edge for a single LineString."""
+        """Add a directed bidirectional edge for every segment in a LineString."""
         coords = list(line.coords)   # [(lon, lat), ...]
         if len(coords) < 2:
             return
 
-        start_lon, start_lat = coords[0][0], coords[0][1]
-        end_lon, end_lat = coords[-1][0], coords[-1][1]
-
-        u = self._get_or_create_node(G, start_lat, start_lon)
-        v = self._get_or_create_node(G, end_lat, end_lon)
-
-        length_m = geodesic_length_m(start_lat, start_lon, end_lat, end_lon)
         raw_width = props.get("width")
         width_m = float(raw_width) if raw_width is not None else float(DEFAULT_ROAD_WIDTH_M)
         highway = props.get("highway", "unclassified")
         osm_id = props.get("osm_id", None)
-
-        edge_attrs = {
-            "length_m": length_m,
-            "width_m": width_m,
-            "highway": highway,
-            "osm_id": osm_id if osm_id is not None else "",
-            "flood_risk_score": 0.0,   # filled by weighter.py
-            "weight": length_m,         # default weight = length; updated by weighter
-            "geometry": line.wkt,
-        }
-
-        # Add both directions (bidirectional road unless one-way detected)
         oneway = props.get("oneway", False)
-        G.add_edge(u, v, **edge_attrs)
-        if not oneway:
-            G.add_edge(v, u, **edge_attrs)
+
+        for i in range(len(coords) - 1):
+            start_lon, start_lat = coords[i][0], coords[i][1]
+            end_lon, end_lat = coords[i+1][0], coords[i+1][1]
+
+            u = self._get_or_create_node(G, start_lat, start_lon)
+            v = self._get_or_create_node(G, end_lat, end_lon)
+
+            length_m = geodesic_length_m(start_lat, start_lon, end_lat, end_lon)
+
+            # Skip zero-length or snapped duplicate edges
+            if u == v or length_m == 0:
+                continue
+
+            edge_attrs = {
+                "length_m": length_m,
+                "width_m": width_m,
+                "highway": highway,
+                "osm_id": osm_id if osm_id is not None else "",
+                "flood_risk_score": 0.0,
+                "weight": length_m,
+                "geometry": LineString([coords[i], coords[i+1]]).wkt,
+            }
+
+            G.add_edge(u, v, **edge_attrs)
+            if not oneway:
+                G.add_edge(v, u, **edge_attrs)
 
     def _get_or_create_node(
         self, G: nx.MultiDiGraph, lat: float, lon: float

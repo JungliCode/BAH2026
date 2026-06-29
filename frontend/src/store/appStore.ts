@@ -131,8 +131,8 @@ interface AppStore {
   clearAlerts: () => void
 
   // ── Extraction Logs ────────────────────────────────────────────────────────
-  extractionStatus: 'idle' | 'running' | 'success'
-  setExtractionStatus: (s: 'idle' | 'running' | 'success') => void
+  extractionStatus: 'idle' | 'running' | 'success' | 'error'
+  setExtractionStatus: (s: 'idle' | 'running' | 'success' | 'error') => void
   extractionLogs: string[]
   addExtractionLog: (log: string) => void
   clearExtractionLogs: () => void
@@ -147,6 +147,16 @@ interface AppStore {
 
   analyzeBbox: string | null
   setAnalyzeBbox: (bbox: string | null) => void
+
+  // ── Routing ────────────────────────────────────────────────────────────────
+  routingMode: boolean
+  setRoutingMode: (v: boolean) => void
+  routingOrigin: any | null
+  setRoutingOrigin: (n: any | null) => void
+  routingDest: any | null
+  setRoutingDest: (n: any | null) => void
+  routingPath: any | null
+  setRoutingPath: (p: any | null) => void
 }
 
 let alertId = 0
@@ -169,6 +179,15 @@ export const useAppStore = create<AppStore>()(
 
       analyzeBbox: null,
       setAnalyzeBbox: (b) => set({ analyzeBbox: b }),
+
+      routingMode: false,
+      setRoutingMode: (v) => set({ routingMode: v, routingOrigin: null, routingDest: null, routingPath: null }),
+      routingOrigin: null,
+      setRoutingOrigin: (n) => set({ routingOrigin: n }),
+      routingDest: null,
+      setRoutingDest: (n) => set({ routingDest: n }),
+      routingPath: null,
+      setRoutingPath: (p) => set({ routingPath: p }),
 
       graphStats: null,
       setGraphStats: (s) => set({ graphStats: s }),

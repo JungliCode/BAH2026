@@ -220,16 +220,59 @@ class GraphService:
             "flood_risk_score": data.get("flood_risk_score"),
         }
 
+    def get_nearest_node(self, lat: float, lon: float) -> Optional[str]:
+        if not self.graph or self.graph.number_of_nodes() == 0:
+            return None
+        # Simple Euclidean distance for local bounding boxes
+        closest_node = min(
+            self.graph.nodes,
+            key=lambda n: (self.graph.nodes[n].get("y", self.graph.nodes[n].get("lat", 0)) - lat)**2 + 
+                          (self.graph.nodes[n].get("x", self.graph.nodes[n].get("lon", 0)) - lon)**2
+        )
+        return closest_node
+
     def get_shortest_path(
         self, origin: str, destination: str, weight: str = "weight"
     ) -> Optional[dict]:
         try:
             path = nx.shortest_path(self.graph, origin, destination, weight=weight)
             length = nx.shortest_path_length(self.graph, origin, destination, weight=weight)
+
+            # Build path_coords by walking each edge and reading its geometry WKT.
+            # This makes the Polyline follow actual road curves instead of straight
+            # node-to-node lines that cut through buildings.
+            coords: list[list[float]] = []
+            for i in range(len(path) - 1):
+                u, v = path[i], path[i + 1]
+                edge_data = self.graph.get_edge_data(u, v)
+                # MultiDiGraph returns a dict of {key: attrs}; take the first
+                if edge_data:
+                    edge_attrs = list(edge_data.values())[0]
+                    geom_wkt = edge_attrs.get("geometry", "")
+                    if geom_wkt and geom_wkt.startswith("LINESTRING"):
+                        # Parse WKT: "LINESTRING (lon lat, lon lat, ...)"
+                        inner = geom_wkt[len("LINESTRING ("):-1]
+                        for pair in inner.split(","):
+                            parts = pair.strip().split()
+                            if len(parts) >= 2:
+                                lon, lat = float(parts[0]), float(parts[1])
+                                coords.append([lat, lon])
+                        continue  # edge geometry handled
+
+                # Fallback: use node positions if no geometry stored
+                d = self.graph.nodes[path[i]]
+                coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
+
+            # Append final destination node
+            if path:
+                d = self.graph.nodes[path[-1]]
+                coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
+
             return {
                 "origin": origin,
                 "destination": destination,
                 "nodes": path,
+                "path_coords": coords,
                 "total_length_m": length,
                 "n_hops": len(path) - 1,
             }

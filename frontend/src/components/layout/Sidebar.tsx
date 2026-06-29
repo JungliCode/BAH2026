@@ -18,6 +18,10 @@ export default function Sidebar({ activeTab, onChange }: Props) {
   const setAblationMode = useAppStore(s => s.setAblationMode);
   const setAblationNode = useAppStore(s => s.setAblationNode);
   const analyzeBbox = useAppStore(s => s.analyzeBbox);
+  const routingMode = useAppStore(s => s.routingMode);
+  const setRoutingMode = useAppStore(s => s.setRoutingMode);
+  const routingOrigin = useAppStore(s => s.routingOrigin);
+  const routingDest = useAppStore(s => s.routingDest);
   const [lat, setLat] = React.useState('12.9716');
   const [lng, setLng] = React.useState('77.5946');
 
@@ -45,6 +49,7 @@ export default function Sidebar({ activeTab, onChange }: Props) {
     setSimulationResult(null);
     setAblationMode(false);
     setAblationNode(null);
+    setRoutingMode(false);
   };
 
   return (
@@ -114,6 +119,35 @@ export default function Sidebar({ activeTab, onChange }: Props) {
             </button>
           </div>
         )}
+        
+        {/* Routing Tools */}
+        <div style={{ marginTop: '16px', background: 'var(--bg-inset)', padding: '12px', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '8px', fontWeight: 600 }}>Emergency Routing</div>
+          
+          <button 
+            onClick={() => setRoutingMode(!routingMode)}
+            style={{ 
+              width: '100%', padding: '10px', background: routingMode ? 'var(--bg-void)' : 'rgba(14, 165, 233, 0.1)', 
+              color: routingMode ? 'var(--text-muted)' : 'var(--brand-blue)', 
+              border: routingMode ? '1px solid var(--border-panel)' : '1px solid rgba(14, 165, 233, 0.3)', 
+              borderRadius: '6px', fontWeight: 600, fontSize: '12px', cursor: 'pointer',
+              marginBottom: '8px'
+            }}>
+            {routingMode ? 'Cancel Routing' : 'Find Shortest Path'}
+          </button>
+          
+          {routingMode && (
+            <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
+              <div style={{ marginBottom: '4px' }}>
+                <span style={{ color: routingOrigin ? 'var(--green)' : 'var(--text-muted)' }}>●</span> Origin: {routingOrigin ? `Selected (${routingOrigin.node_id.substring(0,8)})` : 'Click on map...'}
+              </div>
+              <div>
+                <span style={{ color: routingDest ? 'var(--brand-blue)' : 'var(--text-muted)' }}>●</span> Dest: {routingDest ? `Selected (${routingDest.node_id.substring(0,8)})` : (routingOrigin ? 'Click on map...' : 'Waiting for Origin...')}
+              </div>
+            </div>
+          )}
+        </div>
+        
       </div>
 
       <div className="sidebar-section" style={{ padding: '24px 16px', marginTop: 'auto', borderTop: '1px solid var(--border-panel)' }}>

@@ -18,6 +18,8 @@ from fastapi.responses import ORJSONResponse
 import httpx
 import asyncio
 import random
+import math
+import networkx as nx
 
 from src.api.schemas.graph_schemas import (
     GraphStatsResponse,
@@ -139,12 +141,69 @@ async def extract_roads(
             })
 
     # Convert the extracted features into a live NetworkX graph and update the GraphService
-    # This ensures that subsequent Gatekeeper and Simulation calls run on the newly analyzed viewport
+    # Then apply MST healing to bridge disconnected components
     if features:
         builder = RoadGraphBuilder()
         G = builder.build_from_features(features, source_name="viewport_extract")
+
+        # ── Gap-Tolerant Topological Healing ─────────────────────────────────
+        # Only bridge disconnected components whose nearest nodes are within
+        # MAX_BRIDGE_M metres of each other. This avoids creating phantom paths
+        # through buildings / walls. Components further apart are left separate.
+        MAX_BRIDGE_M = 80.0  # metres — tune this threshold
+
+        def node_coords(n):
+            d = G.nodes[n]
+            return d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))
+
+        def haversine(la1, lo1, la2, lo2):
+            R = 6_371_000
+            f1, f2 = math.radians(la1), math.radians(la2)
+            df, dl = math.radians(la2-la1), math.radians(lo2-lo1)
+            a = math.sin(df/2)**2 + math.cos(f1)*math.cos(f2)*math.sin(dl/2)**2
+            return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
+
+        components = list(nx.weakly_connected_components(G))
+        log.info("graph_components_before_healing", count=len(components))
+        bridges_added = 0
+
+        if len(components) > 1:
+            # For each component, try to find its nearest neighbour component
+            # within the gap threshold and add one bridge edge between them.
+            merged = True
+            while merged and len(components) > 1:
+                merged = False
+                best = None  # (dist, u, v)
+                reps = [next(iter(c)) for c in components]
+                for i in range(len(reps)):
+                    for j in range(i + 1, len(reps)):
+                        la1, lo1 = node_coords(reps[i])
+                        la2, lo2 = node_coords(reps[j])
+                        d = haversine(la1, lo1, la2, lo2)
+                        if d <= MAX_BRIDGE_M and (best is None or d < best[0]):
+                            best = (d, reps[i], reps[j])
+
+                if best:
+                    dist, u, v = best
+                    la1, lo1 = node_coords(u)
+                    la2, lo2 = node_coords(v)
+                    bridge_attrs = {
+                        "length_m": dist, "weight": dist * 1.5,  # slight penalty for crossing a gap
+                        "highway": "path", "width_m": 3.0,
+                        "osm_id": "gap_bridge", "flood_risk_score": 0.5,
+                        "geometry": f"LINESTRING ({lo1} {la1}, {lo2} {la2})",
+                    }
+                    G.add_edge(u, v, **bridge_attrs)
+                    G.add_edge(v, u, **bridge_attrs)
+                    components = list(nx.weakly_connected_components(G))
+                    bridges_added += 1
+                    merged = True
+
+        log.info("graph_service_updated_from_viewport",
+                 nodes=G.number_of_nodes(), edges=G.number_of_edges(),
+                 components_after_healing=nx.number_weakly_connected_components(G),
+                 gap_bridges_added=bridges_added)
         gs.graph = G
-        log.info("graph_service_updated_from_viewport", nodes=G.number_of_nodes(), edges=G.number_of_edges())
 
     return ORJSONResponse(content={"type": "FeatureCollection", "features": features})
 
@@ -163,6 +222,23 @@ async def get_criticality_map(
     """
     fc = gs.get_criticality_geojson(top_n=top_n)
     return ORJSONResponse(content=fc)
+
+
+# ── Nearest node ──────────────────────────────────────────────────────────────
+
+@router.get("/nearest")
+async def get_nearest_node_endpoint(
+    lat: float = Query(...),
+    lon: float = Query(...),
+    gs: GraphService = Depends(get_graph_service),
+) -> ORJSONResponse:
+    """Find the nearest node ID to a given lat/lon."""
+    node_id = gs.get_nearest_node(lat, lon)
+    if node_id is None:
+        raise HTTPException(404, "No nodes in graph")
+    
+    node_detail = gs.get_node_detail(node_id)
+    return ORJSONResponse(content=node_detail)
 
 
 # ── Node detail ───────────────────────────────────────────────────────────────

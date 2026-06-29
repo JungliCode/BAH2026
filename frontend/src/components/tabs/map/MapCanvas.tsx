@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Popup, LayersControl, LayerGroup, GeoJSON, useMapEvents, useMap, ZoomControl, CircleMarker, Circle } from 'react-leaflet';
+import { MapContainer, TileLayer, Popup, LayersControl, LayerGroup, GeoJSON, useMapEvents, useMap, ZoomControl, CircleMarker, Circle, Polyline } from 'react-leaflet';
 import { useAppStore } from '@/store/appStore';
-import { useRealtimeExtraction } from '@/api/graph.api';
+import { useRealtimeExtraction, useShortestPath } from '@/api/graph.api';
 import { useSimulateNode, useGatekeeperNodes } from '@/api/analysis.api';
+import { api } from '@/api/client';
 import 'leaflet/dist/leaflet.css';
 import '@/components/shared/shared.css';
 
@@ -20,9 +21,48 @@ function MapEventHandler({ setCurrentViewBbox }: { setCurrentViewBbox: (bbox: st
     }
   }, [targetLocation, map]);
 
+  const ablationMode = useAppStore(s => s.ablationMode);
+  const setAblationNode = useAppStore(s => s.setAblationNode);
+  const setSimulationResult = useAppStore(s => s.setSimulationResult);
+  const setAblationMode = useAppStore(s => s.setAblationMode);
+  const simulateNodeMutation = useSimulateNode();
+  
+  const routingMode = useAppStore(s => s.routingMode);
+  const routingOrigin = useAppStore(s => s.routingOrigin);
+  const routingDest = useAppStore(s => s.routingDest);
+  const setRoutingOrigin = useAppStore(s => s.setRoutingOrigin);
+  const setRoutingDest = useAppStore(s => s.setRoutingDest);
+
   useMapEvents({
     moveend: () => {
       setCurrentViewBbox(map.getBounds().toBBoxString());
+    },
+    click: async (e) => {
+      if (ablationMode) {
+        try {
+          const res = await api.get('/graph/nearest', { params: { lat: e.latlng.lat, lon: e.latlng.lng } });
+          const nearestNode = res.data;
+          setAblationNode(nearestNode);
+          simulateNodeMutation.mutate(
+            { node_id: nearestNode.node_id, scenario: 'flood' },
+            { onSuccess: (res) => { setSimulationResult(res); setAblationMode(false); } }
+          );
+        } catch (err) {
+          console.error("Failed to find nearest node", err);
+        }
+      } else if (routingMode) {
+        try {
+          const res = await api.get('/graph/nearest', { params: { lat: e.latlng.lat, lon: e.latlng.lng } });
+          const nearestNode = res.data;
+          if (!routingOrigin) {
+            setRoutingOrigin(nearestNode);
+          } else if (!routingDest) {
+            setRoutingDest(nearestNode);
+          }
+        } catch (err) {
+          console.error("Failed to find nearest node", err);
+        }
+      }
     }
   });
   return null;
@@ -42,12 +82,19 @@ export default function MapCanvas() {
   const setAblationNode = useAppStore(s => s.setAblationNode);
   const extractionStatus = useAppStore(s => s.extractionStatus);
 
+  const routingMode = useAppStore(s => s.routingMode);
+  const routingOrigin = useAppStore(s => s.routingOrigin);
+  const routingDest = useAppStore(s => s.routingDest);
+  const setRoutingOrigin = useAppStore(s => s.setRoutingOrigin);
+  const setRoutingDest = useAppStore(s => s.setRoutingDest);
+
   const simulateNodeMutation = useSimulateNode();
 
   const [currentViewBbox, setCurrentViewBbox] = useState<string | null>(null);
   
-  const { data: geojsonData, isFetching, isSuccess } = useRealtimeExtraction(analyzeBbox);
+  const { data: geojsonData, isFetching, isSuccess, isError } = useRealtimeExtraction(analyzeBbox);
   const { data: gatekeeperData } = useGatekeeperNodes(5, analyzeBbox, extractionStatus === 'success');
+  const { data: shortestPath, isError: isPathError } = useShortestPath(routingOrigin?.node_id, routingDest?.node_id);
 
   useEffect(() => {
     if (isFetching) {
@@ -69,8 +116,11 @@ export default function MapCanvas() {
     } else if (isSuccess && geojsonData) {
       setExtractionStatus('success');
       addExtractionLog(`SUCCESS: Extracted ${geojsonData.features.length} topological road segments.`);
+    } else if (isError) {
+      setExtractionStatus('error');
+      addExtractionLog(`ERROR: Network failed or connection refused.`);
     }
-  }, [isFetching, isSuccess, geojsonData, analyzeBbox, setExtractionStatus, addExtractionLog]);
+  }, [isFetching, isSuccess, isError, geojsonData, analyzeBbox, setExtractionStatus, addExtractionLog]);
 
 
 
@@ -160,7 +210,10 @@ export default function MapCanvas() {
                     onClick={(e) => {
                       e.stopPropagation();
                       setAblationNode(node);
-                      simulateNodeMutation.mutate(node.node_id);
+                      simulateNodeMutation.mutate(
+                        { node_id: node.node_id, scenario: 'flood' },
+                        { onSuccess: (res) => { setSimulationResult(res); setAblationMode(false); } }
+                      );
                     }}
                     disabled={simulateNodeMutation.isPending}
                     style={{ background: 'var(--red)', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px', width: '100%' }}
@@ -193,6 +246,25 @@ export default function MapCanvas() {
             </>
           )}
 
+          {routingOrigin && (
+            <CircleMarker center={[routingOrigin.lat, routingOrigin.lon]} radius={8} pathOptions={{ color: 'white', fillColor: 'var(--green)', fillOpacity: 1, weight: 2 }}>
+              <Popup autoPan={false}><div style={{fontWeight:'bold', color:'var(--green)'}}>Origin</div></Popup>
+            </CircleMarker>
+          )}
+          {routingDest && (
+            <CircleMarker center={[routingDest.lat, routingDest.lon]} radius={8} pathOptions={{ color: 'white', fillColor: 'var(--brand-blue)', fillOpacity: 1, weight: 2 }}>
+              <Popup autoPan={false}><div style={{fontWeight:'bold', color:'var(--brand-blue)'}}>Destination</div></Popup>
+            </CircleMarker>
+          )}
+          {shortestPath && shortestPath.path_coords && (
+            <LayerGroup>
+              <Polyline 
+                positions={shortestPath.path_coords}
+                pathOptions={{ color: '#0ea5e9', weight: 4, dashArray: '5, 10' }}
+              />
+            </LayerGroup>
+          )}
+
         </LayersControl>
       </MapContainer>
 
@@ -210,6 +282,12 @@ export default function MapCanvas() {
         >
           🚀 Analyze Viewport
         </button>
+      )}
+
+      {routingMode && isPathError && (
+        <div style={{ position: 'absolute', top: 70, left: '50%', transform: 'translateX(-50%)', background: 'var(--red)', color: 'white', padding: '6px 16px', borderRadius: '20px', fontSize: 12, fontWeight: 600, zIndex: 1000, boxShadow: '0 4px 12px rgba(0,0,0,0.3)' }}>
+          No Path Found! Nodes are in disconnected networks.
+        </div>
       )}
 
       <div style={{ position: 'absolute', bottom: 12, left: 12, background: 'var(--bg-card)', border: '1px solid var(--border-card)', borderRadius: 8, padding: '8px 12px', boxShadow: 'var(--shadow-md)', zIndex: 1000, pointerEvents: 'auto' }}>
