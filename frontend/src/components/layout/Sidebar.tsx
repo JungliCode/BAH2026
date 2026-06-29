@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Activity } from 'lucide-react';
 import { useAppStore } from '@/store/appStore';
-import { useGatekeeperNodes, useSimulateNode } from '@/api/analysis.api';
+import { useGatekeeperNodes, useSimulateNode, useResilienceReport } from '@/api/analysis.api';
 import './Sidebar.css';
 
 interface Props {
@@ -26,6 +26,7 @@ export default function Sidebar({ activeTab, onChange }: Props) {
   const [lng, setLng] = React.useState('77.5946');
 
   const { data: gatekeeperData } = useGatekeeperNodes(5, analyzeBbox, extractionStatus === 'success');
+  const { data: resilience } = useResilienceReport();
   const simulateNodeMutation = useSimulateNode();
 
   const handleNavigate = (e: React.FormEvent) => {
@@ -59,67 +60,6 @@ export default function Sidebar({ activeTab, onChange }: Props) {
       </div>
       
       <div className="sidebar-section" style={{ padding: '16px', flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <Activity size={16} color="var(--brand-blue)" />
-          <h3 style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600, margin: 0 }}>Network Stress Test</h3>
-        </div>
-
-        <div style={{ background: 'var(--bg-inset)', padding: '12px', borderRadius: '8px', marginBottom: '12px' }}>
-          <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginBottom: '4px' }}>Topological Bottlenecks</div>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: extractionStatus === 'success' ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-            {extractionStatus === 'success' ? `Top ${gatekeeperData?.nodes?.length || 0} Critical Nodes Identified` : 'Pending Viewport Analysis...'}
-          </div>
-          <div style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '4px' }}>Based on Betweenness Centrality</div>
-        </div>
-
-        {!simulationResult ? (
-          <button 
-            onClick={handleStressTest}
-            disabled={ablationMode || extractionStatus !== 'success' || !gatekeeperData?.nodes?.length}
-            style={{ 
-              width: '100%', padding: '10px', background: ablationMode ? 'var(--bg-void)' : (extractionStatus !== 'success' ? 'var(--bg-void)' : 'rgba(239, 68, 68, 0.1)'), 
-              color: ablationMode ? 'var(--text-muted)' : (extractionStatus !== 'success' ? 'var(--text-muted)' : 'var(--red)'), 
-              border: ablationMode ? '1px solid var(--border-panel)' : (extractionStatus !== 'success' ? '1px solid var(--border-panel)' : '1px solid rgba(239, 68, 68, 0.3)'), 
-              borderRadius: '6px', fontWeight: 600, fontSize: '12px', cursor: (ablationMode || extractionStatus !== 'success') ? 'not-allowed' : 'pointer',
-              display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', transition: 'all 0.2s'
-            }}>
-            {ablationMode ? 'Select Target on Map...' : (
-              <><AlertTriangle size={14} /> Initiate Node Ablation Mode</>
-            )}
-          </button>
-        ) : (
-          <div style={{ background: 'var(--bg-inset)', padding: '12px', borderRadius: '8px', border: '1px solid var(--red)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--red)', marginBottom: '12px', fontWeight: 600, fontSize: '12px' }}>
-              <AlertTriangle size={14} /> Node Ablation Active
-            </div>
-            
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Baseline Connectivity (Components)</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-primary)', fontWeight: 600 }}>{simulationResult.n_components_before}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Post-Ablation Components</span>
-              <span style={{ fontSize: '11px', color: 'var(--red)', fontWeight: 700 }}>{simulationResult.n_components_after}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Fiedler Eigenvalue Drop</span>
-              <span style={{ fontSize: '11px', color: 'var(--red)', fontWeight: 700 }}>{(simulationResult.fiedler_drop * 100).toFixed(2)}%</span>
-            </div>
-
-            <div style={{ height: '4px', background: 'var(--bg-void)', borderRadius: '2px', overflow: 'hidden', marginBottom: '8px' }}>
-              <div style={{ width: `${Math.min(100, Math.max(10, simulationResult.path_length_increase_pct))}%`, height: '100%', background: 'var(--red)' }} />
-            </div>
-            <div style={{ fontSize: '10px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
-              Path lengths increased by {simulationResult.path_length_increase_pct.toFixed(1)}%. 
-              {simulationResult.disconnected_nodes?.length > 0 ? ` ${simulationResult.disconnected_nodes.length} nodes became fully disconnected.` : ' Network remains contiguous but degraded.'}
-            </div>
-
-            <button onClick={handleReset} style={{ width: '100%', marginTop: '12px', padding: '6px', background: 'var(--bg-void)', border: '1px solid var(--border-panel)', color: 'var(--text-primary)', borderRadius: '4px', fontSize: '11px', cursor: 'pointer', fontWeight: 600 }}>
-              Reset Simulation
-            </button>
-          </div>
-        )}
-        
         {/* Routing Tools */}
         <div style={{ marginTop: '16px', background: 'var(--bg-inset)', padding: '12px', borderRadius: '8px' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '8px', fontWeight: 600 }}>Emergency Routing</div>
@@ -147,6 +87,38 @@ export default function Sidebar({ activeTab, onChange }: Props) {
             </div>
           )}
         </div>
+
+        {/* Network Resilience Index Panel */}
+        <div style={{ marginTop: '16px', background: 'var(--bg-inset)', padding: '12px', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '8px', fontWeight: 600 }}>Network Resilience Index</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Fiedler Eigenvalue</span>
+              <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--brand-blue)' }}>
+                {resilience?.fiedler_value.toFixed(4) || '---'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Global Efficiency</span>
+              <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-primary)' }}>
+                {(resilience?.global_efficiency || 0).toFixed(3)}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Connectivity Ratio</span>
+              <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--green)' }}>
+                {((resilience?.connectivity_ratio || 0) * 100).toFixed(1)}%
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-panel)', paddingTop: '6px', marginTop: '2px' }}>
+              <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Total Nodes / Edges</span>
+              <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                {resilience?.n_nodes || 0} / {resilience?.n_edges || 0}
+              </span>
+            </div>
+          </div>
+        </div>
+        
         
       </div>
 

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Generator, Optional
 
 import networkx as nx
+import shapely.wkt
 import numpy as np
 
 from src.analysis.resilience import ResilienceAnalyser, ResilienceReport
@@ -44,7 +45,7 @@ class SimulationResult:
     avg_path_length_after: float
     path_length_increase_pct: float
     disconnected_nodes: list[str] = field(default_factory=list)
-    rerouting_paths: dict[str, list[str]] = field(default_factory=dict)
+    rerouting_paths: dict[str, list[list[float]]] = field(default_factory=dict)
 
 
 class NetworkSimulator:
@@ -72,7 +73,7 @@ class NetworkSimulator:
     def remove_node(
         self,
         node_id: str,
-        compute_rerouting: bool = False,
+        compute_rerouting: bool = True,
     ) -> SimulationResult:
         """
         Simulate removing a single node (junction) and measure network impact.
@@ -80,15 +81,50 @@ class NetworkSimulator:
         if node_id not in self.G:
             raise ValueError(f"Node '{node_id}' not found in graph")
 
+        # Capture neighbors before removing the node
+        neighbors = list(set(list(self.G.successors(node_id)) + list(self.G.predecessors(node_id))))
+
         G_damaged = self.G.copy()
         G_damaged.remove_node(node_id)
 
-        return self._compare(
+        result = self._compare(
             G_damaged=G_damaged,
             removed=node_id,
             removal_type="node",
             compute_rerouting=compute_rerouting,
         )
+
+        # Attempt to compute a local bypass routing
+        if compute_rerouting and len(neighbors) >= 2:
+            try:
+                # find a bypass between the two highest degree neighbors or random
+                u, v = neighbors[0], neighbors[1]
+                path = nx.shortest_path(G_damaged, u, v, weight='weight')
+                
+                coords = []
+                for i in range(len(path) - 1):
+                    n1, n2 = path[i], path[i+1]
+                    edge_data = G_damaged.get_edge_data(n1, n2)
+                    if edge_data:
+                        # Find shortest edge if multiple (MultiDiGraph)
+                        best_edge = min(edge_data.values(), key=lambda x: x.get('weight', float('inf')))
+                        geom_wkt = best_edge.get("geometry")
+                        if geom_wkt:
+                            line = shapely.wkt.loads(geom_wkt)
+                            # Add all coordinates, swap lon, lat to lat, lon for Leaflet
+                            coords.extend([(lat, lon) for lon, lat in line.coords])
+                        else:
+                            # Fallback if no geometry
+                            coords.append(tuple(map(float, n1.split(','))))
+                
+                if path and len(coords) == 0:
+                     coords.append(tuple(map(float, path[-1].split(','))))
+                     
+                result.rerouting_paths["bypass"] = coords
+            except nx.NetworkXNoPath:
+                pass
+                
+        return result
 
     # ── Edge Closure ──────────────────────────────────────────────────────────
 

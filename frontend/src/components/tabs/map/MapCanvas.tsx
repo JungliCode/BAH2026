@@ -13,6 +13,10 @@ function MapEventHandler({ setCurrentViewBbox }: { setCurrentViewBbox: (bbox: st
   
   useEffect(() => {
     setCurrentViewBbox(map.getBounds().toBBoxString());
+    const t = setTimeout(() => {
+      map.invalidateSize();
+    }, 250);
+    return () => clearTimeout(t);
   }, [map, setCurrentViewBbox]);
 
   useEffect(() => {
@@ -95,6 +99,7 @@ export default function MapCanvas() {
   const { data: geojsonData, isFetching, isSuccess, isError } = useRealtimeExtraction(analyzeBbox);
   const { data: gatekeeperData } = useGatekeeperNodes(5, analyzeBbox, extractionStatus === 'success');
   const { data: shortestPath, isError: isPathError } = useShortestPath(routingOrigin?.node_id, routingDest?.node_id);
+  const { data: reroutedPath, isError: isRerouteError } = useShortestPath(routingOrigin?.node_id, routingDest?.node_id, ablationNode?.node_id);
 
   useEffect(() => {
     if (isFetching) {
@@ -187,6 +192,10 @@ export default function MapCanvas() {
                    style={(feature: any) => {
                      const w = feature?.properties?.weight || 0;
                      const color = w > 400 ? '#ef4444' : w > 200 ? '#f97316' : w > 100 ? '#eab308' : '#0ea5e9';
+                     if (simulationResult) {
+                       // When ablation is active, dim the heatmap so bypass routes pop out
+                       return { color, weight: w > 200 ? 3 : 2, opacity: 0.25 };
+                     }
                      return { color, weight: w > 200 ? 3 : 2, opacity: 0.8 };
                    }} 
                  />
@@ -227,22 +236,46 @@ export default function MapCanvas() {
 
           {simulationResult && ablationNode && (
             <>
-              <Circle 
-                center={[ablationNode.lat, ablationNode.lon]}
-                radius={1200}
-                pathOptions={{ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.2, weight: 1, dashArray: '5, 5' }}
-              />
+              {/* Mark the destroyed node */}
               <CircleMarker 
                 center={[ablationNode.lat, ablationNode.lon]} 
-                radius={6} 
+                radius={8} 
                 pathOptions={{ color: '#000', weight: 2, fillColor: '#ef4444', fillOpacity: 1 }}
               >
                 <Popup autoPan={false}>
                   <div style={{ color: 'var(--red)', fontWeight: 'bold', fontSize: '12px', textAlign: 'center' }}>
-                    Disaster Epicenter
+                    Destroyed Intersection
                   </div>
                 </Popup>
               </CircleMarker>
+
+              {/* Show isolated/disconnected nodes */}
+              {simulationResult.disconnected_nodes?.map((nodeIdStr: string) => {
+                const parts = nodeIdStr.split(',');
+                if(parts.length !== 2) return null;
+                const lat = parseFloat(parts[0]);
+                const lon = parseFloat(parts[1]);
+                return (
+                  <CircleMarker 
+                    key={`disc-${nodeIdStr}`}
+                    center={[lat, lon]} 
+                    radius={3} 
+                    pathOptions={{ color: 'transparent', fillColor: '#f97316', fillOpacity: 0.8 }}
+                  />
+                );
+              })}
+
+              {/* Show local bypass route */}
+              {simulationResult.rerouting_paths?.bypass && (
+                <Polyline 
+                  positions={simulationResult.rerouting_paths.bypass}
+                  pathOptions={{ color: '#10b981', weight: 4, dashArray: '8, 8', opacity: 0.9 }}
+                >
+                  <Popup autoPan={false}>
+                    <div style={{ color: '#10b981', fontWeight: 'bold', fontSize: '11px' }}>Local Bypass Route</div>
+                  </Popup>
+                </Polyline>
+              )}
             </>
           )}
 
@@ -260,7 +293,15 @@ export default function MapCanvas() {
             <LayerGroup>
               <Polyline 
                 positions={shortestPath.path_coords}
-                pathOptions={{ color: '#0ea5e9', weight: 4, dashArray: '5, 10' }}
+                pathOptions={{ color: ablationNode ? 'var(--text-muted)' : '#0ea5e9', weight: ablationNode ? 2 : 4, dashArray: '5, 10' }}
+              />
+            </LayerGroup>
+          )}
+          {ablationNode && reroutedPath && reroutedPath.path_coords && (
+            <LayerGroup>
+              <Polyline 
+                positions={reroutedPath.path_coords}
+                pathOptions={{ color: '#ef4444', weight: 4, dashArray: '5, 10' }}
               />
             </LayerGroup>
           )}
@@ -284,9 +325,9 @@ export default function MapCanvas() {
         </button>
       )}
 
-      {routingMode && isPathError && (
+      {routingMode && (isPathError || (ablationNode && isRerouteError)) && (
         <div style={{ position: 'absolute', top: 70, left: '50%', transform: 'translateX(-50%)', background: 'var(--red)', color: 'white', padding: '6px 16px', borderRadius: '20px', fontSize: 12, fontWeight: 600, zIndex: 1000, boxShadow: '0 4px 12px rgba(0,0,0,0.3)' }}>
-          No Path Found! Nodes are in disconnected networks.
+          {isRerouteError ? "No Rerouted Path Found! Target isolated." : "No Path Found! Nodes are in disconnected networks."}
         </div>
       )}
 
@@ -296,7 +337,7 @@ export default function MapCanvas() {
           { color: '#ef4444', label: 'Critical Bottleneck' },
           { color: '#f97316', label: 'Important' },
           { color: '#eab308', label: 'Moderate' },
-          { color: '#22c55e', label: 'Safe' },
+          { color: '#0ea5e9', label: 'Safe' },
         ].map((item) => (
           <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, fontSize: 10, color: 'var(--text-secondary)' }}>
             <div style={{ width: 12, height: 12, borderRadius: '50%', background: item.color, boxShadow: `0 0 4px ${item.color}` }} />

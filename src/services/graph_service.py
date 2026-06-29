@@ -232,49 +232,38 @@ class GraphService:
         return closest_node
 
     def get_shortest_path(
-        self, origin: str, destination: str, weight: str = "weight"
+        self, origin: str, destination: str, weight: str = "weight", avoid_node: str | None = None
     ) -> Optional[dict]:
         try:
-            path = nx.shortest_path(self.graph, origin, destination, weight=weight)
-            length = nx.shortest_path_length(self.graph, origin, destination, weight=weight)
-
-            # Build path_coords by walking each edge and reading its geometry WKT.
-            # This makes the Polyline follow actual road curves instead of straight
-            # node-to-node lines that cut through buildings.
+            G = self.graph
+            if avoid_node and avoid_node in G:
+                G = G.copy()
+                G.remove_node(avoid_node)
+            path = nx.shortest_path(G, origin, destination, weight=weight)
+            length = nx.shortest_path_length(G, origin, destination, weight=weight)
             coords: list[list[float]] = []
             for i in range(len(path) - 1):
                 u, v = path[i], path[i + 1]
-                edge_data = self.graph.get_edge_data(u, v)
-                # MultiDiGraph returns a dict of {key: attrs}; take the first
+                edge_data = G.get_edge_data(u, v)
                 if edge_data:
                     edge_attrs = list(edge_data.values())[0]
                     geom_wkt = edge_attrs.get("geometry", "")
                     if geom_wkt and geom_wkt.startswith("LINESTRING"):
-                        # Parse WKT: "LINESTRING (lon lat, lon lat, ...)"
                         inner = geom_wkt[len("LINESTRING ("):-1]
                         for pair in inner.split(","):
                             parts = pair.strip().split()
                             if len(parts) >= 2:
-                                lon, lat = float(parts[0]), float(parts[1])
-                                coords.append([lat, lon])
-                        continue  # edge geometry handled
-
-                # Fallback: use node positions if no geometry stored
-                d = self.graph.nodes[path[i]]
+                                coords.append([float(parts[1]), float(parts[0])])
+                        continue
+                d = G.nodes[path[i]]
                 coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
-
-            # Append final destination node
             if path:
-                d = self.graph.nodes[path[-1]]
+                d = G.nodes[path[-1]]
                 coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
-
             return {
-                "origin": origin,
-                "destination": destination,
-                "nodes": path,
-                "path_coords": coords,
-                "total_length_m": length,
-                "n_hops": len(path) - 1,
+                "origin": origin, "destination": destination,
+                "nodes": path, "path_coords": coords,
+                "total_length_m": length, "n_hops": len(path) - 1,
             }
         except (nx.NetworkXNoPath, nx.NodeNotFound):
             return None

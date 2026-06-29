@@ -99,3 +99,4 @@ class SimulationResponse(BaseModel):
     n_components_after: int
     path_length_increase_pct: float
     disconnected_nodes: list[str]
+    rerouting_paths: dict[str, list[list[float]]] = Field(default_factory=dict)

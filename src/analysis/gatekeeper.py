@@ -92,17 +92,39 @@ class GatekeeperAnalyser:
         ranked_indices = np.argsort(criticality)[::-1]
 
         results: list[dict] = []
+        log.info(f"Checking {len(ranked_indices)} nodes against bbox {bbox}")
         count = 0
+        min_distance_deg = 0.002  # ~200 meters
+
         for rank, idx in enumerate(ranked_indices, start=1):
             node_id = node_ids[idx]
             node_data = self.G.nodes.get(node_id, {})
-            lat = node_data.get("y", node_data.get("lat", 0.0))
-            lon = node_data.get("x", node_data.get("lon", 0.0))
+            lat = float(node_data.get("y", node_data.get("lat", 0.0)))
+            lon = float(node_data.get("x", node_data.get("lon", 0.0)))
+
+            if lat == 0.0 and lon == 0.0:
+                try:
+                    parts = node_id.split(",")
+                    lat = float(parts[0])
+                    lon = float(parts[1])
+                except Exception:
+                    pass
             
             if bbox:
                 w, s, e, n = bbox
                 if not (w <= lon <= e and s <= lat <= n):
                     continue
+
+            # Spatial filtering: ensure this node is sufficiently far from previously selected nodes
+            is_too_close = False
+            for existing in results:
+                dist = ((lat - existing["lat"])**2 + (lon - existing["lon"])**2)**0.5
+                if dist < min_distance_deg:
+                    is_too_close = True
+                    break
+            
+            if is_too_close:
+                continue
 
             results.append({
                 "node_id": node_id,

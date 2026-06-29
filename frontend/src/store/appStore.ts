@@ -41,6 +41,7 @@ export interface SimulationResult {
   path_length_increase_pct: number
   disconnected_nodes: string[]
   alt_route_found: boolean
+  rerouting_paths?: Record<string, [number, number][]>
 }
 
 export interface Alert {

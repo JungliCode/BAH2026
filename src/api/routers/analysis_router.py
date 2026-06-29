@@ -117,6 +117,7 @@ async def simulate_node_removal(
         n_components_after=result.n_components_after,
         path_length_increase_pct=result.path_length_increase_pct,
         disconnected_nodes=result.disconnected_nodes,
+        rerouting_paths=result.rerouting_paths,
     )
 
 

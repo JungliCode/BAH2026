@@ -46,10 +46,10 @@ export function useRealtimeExtraction(bbox: string | null) {
   })
 }
 
-export function useShortestPath(origin: string | null, dest: string | null) {
+export function useShortestPath(origin: string | null, dest: string | null, avoidNode?: string | null) {
   return useQuery({
-    queryKey: ['graph', 'path', origin, dest],
-    queryFn: () => api.get('/graph/path', { params: { origin, destination: dest } }).then((r) => r.data),
+    queryKey: ['graph', 'path', origin, dest, avoidNode],
+    queryFn: () => api.get('/graph/path', { params: { origin, destination: dest, avoid_node: avoidNode } }).then((r) => r.data),
     enabled: !!origin && !!dest,
     staleTime: 5 * 60_000,
   })

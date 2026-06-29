@@ -205,6 +205,56 @@ async def extract_roads(
                  gap_bridges_added=bridges_added)
         gs.graph = G
 
+        # Calculate actual edge betweenness centrality for the heatmap
+        try:
+            # Use undirected graph for faster edge betweenness calculation
+            U = nx.Graph(G)
+            edge_centrality = nx.edge_betweenness_centrality(U, weight="weight")
+            # Normalize edge centrality to a 0-500 scale for the frontend colors
+            if edge_centrality:
+                max_cent = max(edge_centrality.values()) or 1
+            else:
+                max_cent = 1
+                
+            features = []
+            for u, v, k, data in G.edges(keys=True, data=True):
+                # NetworkX edge_betweenness_centrality returns edges as (u,v) or (v,u)
+                cent = edge_centrality.get((u, v), edge_centrality.get((v, u), 0))
+                # Map 0..max_cent to 50..500
+                weight = 50 + (cent / max_cent) * 450
+                
+                # Reconstruct geometry from WKT or node coordinates
+                geom_wkt = data.get("geometry", "")
+                coords = []
+                if geom_wkt and geom_wkt.startswith("LINESTRING"):
+                    inner = geom_wkt[len("LINESTRING ("):-1]
+                    for pair in inner.split(","):
+                        parts = pair.strip().split()
+                        if len(parts) >= 2:
+                            coords.append([float(parts[0]), float(parts[1])])
+                else:
+                    d_u = G.nodes[u]
+                    d_v = G.nodes[v]
+                    coords = [
+                        [d_u.get("x", d_u.get("lon", 0)), d_u.get("y", d_u.get("lat", 0))],
+                        [d_v.get("x", d_v.get("lon", 0)), d_v.get("y", d_v.get("lat", 0))]
+                    ]
+                
+                features.append({
+                    "type": "Feature",
+                    "geometry": {
+                        "type": "LineString",
+                        "coordinates": coords
+                    },
+                    "properties": {
+                        "highway": data.get("highway", "unclassified"),
+                        "weight": weight,
+                        "id": data.get("osm_id", f"{u}-{v}")
+                    }
+                })
+        except Exception as e:
+            log.error(f"Failed to compute edge centrality: {e}")
+
     return ORJSONResponse(content={"type": "FeatureCollection", "features": features})
 
 
