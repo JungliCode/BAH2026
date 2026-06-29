@@ -8,11 +8,11 @@ image_path = Path("/home/jitendra-gupta/.cache/kagglehub/datasets/balraj98/deepg
 output_dir = "outputs/test_results/deepglobe"
 os.makedirs(output_dir, exist_ok=True)
 
-print(f"🚀 Running pipeline on {image_path}...")
+print(f"Running pipeline on {image_path}...")
 result = run_pipeline(image_path, output_dir=output_dir)
 
 if result.status == "success":
-    print("✅ Success! Saving visual comparison...")
+    print("Success! Saving visual comparison...")
     
     image = cv2.imread(str(image_path))
     image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -38,4 +38,4 @@ if result.status == "success":
     plt.savefig(out_img, bbox_inches='tight', dpi=150)
     print(f"📁 Saved visualization to: {out_img}")
 else:
-    print("❌ Pipeline failed:", result.status)
+    print("Pipeline failed:", result.status)
