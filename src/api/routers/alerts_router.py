@@ -71,13 +71,13 @@ manager = ConnectionManager()
 # ── WebSocket Endpoint ────────────────────────────────────────────────────────
 
 @router.websocket("/alerts")
-async def websocket_alerts(ws: WebSocket, request: Request) -> None:
+async def websocket_alerts(ws: WebSocket) -> None:
     """
     Main WebSocket endpoint.
     Clients connect here to receive live simulation results and alerts.
     """
     await manager.connect(ws)
-    graph_service = request.app.state.graph_service
+    graph_service = ws.app.state.graph_service
 
     # Send initial state on connect
     if graph_service.is_loaded:

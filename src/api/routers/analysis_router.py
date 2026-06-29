@@ -16,7 +16,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import ORJSONResponse
 
-from src.api.schemas.analysis_schemas import (
+from src.api.schemas.graph_schemas import (
     CentralityResponse,
     GatekeeperResponse,
     ResilienceResponse,
@@ -71,13 +71,23 @@ async def get_centrality(
 @router.get("/gatekeeper", response_model=GatekeeperResponse)
 async def get_gatekeeper(
     top_n: int = Query(50, le=200),
+    bbox: str | None = Query(None, description="west,south,east,north in WGS84"),
     gs: GraphService = Depends(get_graph_service),
 ) -> GatekeeperResponse:
     """
     Return the top-N most critical nodes ranked by composite criticality score.
     (betweenness × flood_risk × removal_impact)
     """
-    nodes = gs.get_critical_nodes(top_n=top_n)
+    bbox_tuple = None
+    if bbox:
+        try:
+            bbox_tuple = tuple(map(float, bbox.split(",")))
+            if len(bbox_tuple) != 4:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(400, "bbox must be 'w,s,e,n'")
+
+    nodes = gs.get_critical_nodes(top_n=top_n, bbox=bbox_tuple)
     return GatekeeperResponse(nodes=nodes, total=len(nodes))
 
 

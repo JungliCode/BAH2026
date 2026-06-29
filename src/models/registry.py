@@ -12,8 +12,8 @@ class ModelRegistry:
     """Registry exposing logical model access."""
     
     _REGISTRY = {
-        "Phase 1": PATHS.checkpoints.root / "segformer_deepglobe_phase1",
-        "Phase 2": PATHS.checkpoints.root / "segformer_sentinel_phase2",
+        "Phase 1": Path("/home/jitendra-gupta/Desktop/BAH2026/segformer_deepglobe_phase1.pth"),
+        "Phase 2": Path("/home/jitendra-gupta/Desktop/BAH2026/segformer_sentinel_phase2.pth"),
     }
     
     @classmethod

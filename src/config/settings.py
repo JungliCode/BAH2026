@@ -42,11 +42,11 @@ class Settings(BaseSettings):
     secret_key: str = "dev-secret-change-in-production"
 
     # ── Paths ──────────────────────────────────────────────────────────────────
-    data_root: Path = Path("/data/road-resilience")
-    checkpoints_dir: Path = Path("/data/road-resilience/checkpoints")
-    outputs_dir: Path = Path("/data/road-resilience/outputs")
-    logs_dir: Path = Path("/data/road-resilience/logs")
-    hf_cache_dir: Path = Path("/data/road-resilience/hf_cache")
+    data_root: Path = Path("data/road-resilience")
+    checkpoints_dir: Path = Path("data/road-resilience/checkpoints")
+    outputs_dir: Path = Path("data/road-resilience/outputs")
+    logs_dir: Path = Path("data/road-resilience/logs")
+    hf_cache_dir: Path = Path("data/road-resilience/hf_cache")
 
     # ── Copernicus / Sentinel-2 ────────────────────────────────────────────────
     copernicus_user: str = ""
@@ -84,7 +84,7 @@ class Settings(BaseSettings):
     celery_result_backend: str = "redis://localhost:6379/2"
 
     # ── Model ──────────────────────────────────────────────────────────────────
-    model_name: str = "nvidia/mit-b2"
+    model_name: str = "nvidia/segformer-b2-finetuned-ade-512-512"
     tile_size: int = 512
     inference_batch_size: int = 8
     confidence_threshold: float = 0.5

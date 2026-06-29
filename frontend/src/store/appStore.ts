@@ -129,6 +129,24 @@ interface AppStore {
   addAlert: (a: Omit<Alert, 'id' | 'timestamp'>) => void
   dismissAlert: (id: string) => void
   clearAlerts: () => void
+
+  // ── Extraction Logs ────────────────────────────────────────────────────────
+  extractionStatus: 'idle' | 'running' | 'success'
+  setExtractionStatus: (s: 'idle' | 'running' | 'success') => void
+  extractionLogs: string[]
+  addExtractionLog: (log: string) => void
+  clearExtractionLogs: () => void
+
+  targetLocation: [number, number] | null
+  setTargetLocation: (loc: [number, number] | null) => void
+
+  ablationMode: boolean
+  setAblationMode: (v: boolean) => void
+  ablationNode: CriticalNode | null
+  setAblationNode: (n: CriticalNode | null) => void
+
+  analyzeBbox: string | null
+  setAnalyzeBbox: (bbox: string | null) => void
 }
 
 let alertId = 0
@@ -141,6 +159,17 @@ export const useAppStore = create<AppStore>()(
       setWsConnected: (v) => set({ wsConnected: v }),
 
       // ── Map ──────────────────────────────────────────────────────────────
+      targetLocation: null,
+      setTargetLocation: (loc) => set({ targetLocation: loc }),
+      
+      ablationMode: false,
+      setAblationMode: (v) => set({ ablationMode: v }),
+      ablationNode: null,
+      setAblationNode: (n) => set({ ablationNode: n }),
+
+      analyzeBbox: null,
+      setAnalyzeBbox: (b) => set({ analyzeBbox: b }),
+
       graphStats: null,
       setGraphStats: (s) => set({ graphStats: s }),
       layers: {
@@ -190,6 +219,14 @@ export const useAppStore = create<AppStore>()(
       dismissAlert: (id) =>
         set((s) => ({ alerts: s.alerts.filter((a) => a.id !== id) })),
       clearAlerts: () => set({ alerts: [] }),
+
+      // ── Extraction Logs ────────────────────────────────────────────────────
+      extractionStatus: 'idle',
+      setExtractionStatus: (status) => set({ extractionStatus: status }),
+      extractionLogs: [],
+      addExtractionLog: (log) =>
+        set((s) => ({ extractionLogs: [...s.extractionLogs, log] })),
+      clearExtractionLogs: () => set({ extractionLogs: [] }),
     }),
     { name: 'isro-rr' }
   )

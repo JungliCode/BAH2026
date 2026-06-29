@@ -28,7 +28,7 @@ export default function NodeCard({ node, selected, onClick }: Props) {
       <div className="node-sub">Rank #{node.rank} · Betweenness: {bc.toFixed(3)}</div>
       <div className="node-metrics">
         <div className="node-metric">
-          <div className="node-metric-val" style={{ color: level === 'crit' ? '#f87171' : '#fdba74' }}>
+          <div className="node-metric-val" style={{ color: level === 'crit' ? 'var(--red)' : 'var(--orange-text)' }}>
             +{(bc * 360).toFixed(0)}%
           </div>
           <div className="node-metric-lbl">Detour if removed</div>

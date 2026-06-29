@@ -59,6 +59,12 @@ class GraphService:
             raise RuntimeError("Graph not loaded. Call await load() first.")
         return self._graph
 
+    @graph.setter
+    def graph(self, G: nx.MultiDiGraph) -> None:
+        self._graph = G
+        self._resilience_cache = None
+        self._centrality_cache = {}
+
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
     async def load(self) -> None:
@@ -196,8 +202,8 @@ class GraphService:
             })
         return {"type": "FeatureCollection", "features": features}
 
-    def get_critical_nodes(self, top_n: int = 50) -> list[dict]:
-        return GatekeeperAnalyser(self.graph).rank(top_n=top_n)
+    def get_critical_nodes(self, top_n: int = 50, bbox: tuple | None = None) -> list[dict]:
+        return GatekeeperAnalyser(self.graph).rank(top_n=top_n, bbox=bbox)
 
     def get_node_detail(self, node_id: str) -> Optional[dict]:
         if node_id not in self.graph:

@@ -94,18 +94,18 @@ body {
 .filter-chip:hover { border-color: var(--brand-blue); color: var(--brand-blue-glow); }
 .filter-chip.active {
   border-color: var(--brand-blue);
-  color: #93c5fd;
-  background: rgba(30,58,95,0.35);
+  color: var(--brand-blue-dim);
+  background: rgba(14, 165, 233, 0.1);
 }
 
 /* ── Action button ────────────────────────────────────────────────── */
 .action-btn {
   width: 100%;
   padding: 8px;
-  background: #1e3a5f;
-  border: 1px solid #2d5a9e;
+  background: var(--brand-blue);
+  border: 1px solid var(--brand-blue-dim);
   border-radius: 6px;
-  color: var(--brand-blue-glow);
+  color: #ffffff;
   font-size: 12px;
   cursor: pointer;
   font-weight: 500;
@@ -122,7 +122,7 @@ body {
 .badge-crit { background: var(--red-bg);    color: var(--red-text);    font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
 .badge-high { background: var(--orange-bg); color: var(--orange-text); font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
 .badge-med  { background: var(--yellow-bg); color: var(--yellow-text); font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
-.badge-low  { background: #14532d;          color: #86efac;            font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+.badge-low  { background: #dcfce7;          color: #166534;            font-size: 9px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
 
 /* ── Map controls button ──────────────────────────────────────────── */
 .map-btn {
@@ -134,9 +134,10 @@ body {
   cursor: pointer;
   color: var(--text-muted);
   font-size: 14px;
+  box-shadow: var(--shadow-sm);
   transition: all var(--t-fast);
 }
-.map-btn:hover { background: var(--border-panel); color: #93c5fd; }
+.map-btn:hover { background: var(--border-panel); color: var(--brand-blue); }
 
 /* ── Tab styles ───────────────────────────────────────────────────── */
 .tab-item {
@@ -172,10 +173,10 @@ body {
 
 /* ── Metric value colours ─────────────────────────────────────────── */
 .val-good    { color: var(--green-dim); }
-.val-warn    { color: #fbbf24; }
-.val-danger  { color: #f87171; }
+.val-warn    { color: var(--yellow); }
+.val-danger  { color: var(--red); }
 .val-neutral { color: var(--text-primary); }
-.val-blue    { color: var(--brand-blue-glow); }
+.val-blue    { color: var(--brand-blue); }
 
 /* ── Sim row ──────────────────────────────────────────────────────── */
 .sim-row {
@@ -187,3 +188,14 @@ body {
   font-size: 11px;
 }
 .sim-row:last-child { border: none; }
+
+/* ── Satellite Band Simulation Filters ────────────────────────────── */
+.map-filter-ndwi {
+  filter: saturate(1.8) hue-rotate(140deg) brightness(0.85) contrast(1.1);
+}
+.map-filter-ndvi {
+  filter: saturate(2) hue-rotate(-80deg) contrast(1.2) brightness(0.9);
+}
+.map-filter-false-colour {
+  filter: saturate(1.8) hue-rotate(180deg) invert(0.15) contrast(1.1);
+}

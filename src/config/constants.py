@@ -36,7 +36,7 @@ S2_PRE_MONSOON_MONTHS: Final[list[int]] = [1, 2, 3, 4, 5]
 S2_POST_MONSOON_MONTHS: Final[list[int]] = [10, 11, 12]
 
 # ── Model Constants ────────────────────────────────────────────────────────────
-MODEL_NAME: Final[str] = "nvidia/mit-b2"
+MODEL_NAME: Final[str] = "nvidia/segformer-b2-finetuned-ade-512-512"
 MODEL_NUM_LABELS: Final[int] = 2                  # road / non-road
 MODEL_ID2LABEL: Final[dict[int, str]] = {0: "non-road", 1: "road"}
 MODEL_LABEL2ID: Final[dict[str, int]] = {"non-road": 0, "road": 1}

@@ -1,0 +1,413 @@
+.road-extraction-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  padding: 24px;
+  gap: 20px;
+  background: var(--bg-void);
+  overflow-y: auto;
+  position: relative;
+}
+
+.extraction-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 24px;
+}
+
+.header-info h1 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 4px 0;
+}
+
+.header-info p {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* Sub-navigation Toggles */
+.sub-view-toggle {
+  display: flex;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-panel);
+  padding: 4px;
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.toggle-btn {
+  background: transparent;
+  border: none;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all var(--t-fast);
+}
+
+.toggle-btn:hover {
+  color: var(--text-primary);
+}
+
+.toggle-btn.active {
+  background: var(--bg-card);
+  color: var(--brand-blue-dim);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Panel Layout */
+.extraction-panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  flex: 1;
+  min-height: 450px;
+}
+
+.extraction-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  height: 100%;
+}
+
+.extraction-card .card-header {
+  padding: 14px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border-section);
+  background: var(--bg-card);
+}
+
+.card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.card-title .dot.blue {
+  background: var(--brand-blue);
+  box-shadow: 0 0 6px var(--brand-blue);
+}
+.card-title .dot.green {
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+}
+.card-title .dot.yellow {
+  background: #f59e0b;
+  box-shadow: 0 0 6px #f59e0b;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.card-actions button {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--t-fast);
+}
+
+.card-actions button:hover {
+  background: var(--bg-inset);
+  color: var(--text-primary);
+}
+
+/* Viewport / GIS Simulator */
+.viewport-container {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #090d16;
+  display: flex;
+  flex-direction: column;
+}
+
+.viewport-image {
+  width: 100%;
+  flex: 1;
+  min-height: 280px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewport-image.raw-satellite {
+  background-image: 
+    linear-gradient(rgba(14, 165, 233, 0.15) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 165, 233, 0.15) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, #1e293b 0%, #090d16 100%);
+  background-size: 40px 40px, 40px 40px, auto;
+}
+
+.viewport-image.road-mask {
+  background-image: 
+    linear-gradient(rgba(34, 197, 94, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 197, 94, 0.1) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, #0f172a 0%, #020617 100%);
+  background-size: 40px 40px, 40px 40px, auto;
+}
+
+.viewport-image.skeleton-view {
+  background-image: 
+    linear-gradient(rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, #0f172a 0%, #020617 100%);
+  background-size: 40px 40px, 40px 40px, auto;
+}
+
+.viewport-image.healing-view {
+  background-image: 
+    linear-gradient(rgba(245, 158, 11, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 158, 11, 0.05) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, #0f172a 0%, #020617 100%);
+  background-size: 40px 40px, 40px 40px, auto;
+}
+
+/* Simulated overlays */
+.viewport-image.raw-satellite::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-image: 
+    radial-gradient(circle at 30% 40%, transparent 60%, #334155 61%, #334155 63%, transparent 64%),
+    radial-gradient(circle at 70% 60%, transparent 50%, #475569 51%, #475569 53%, transparent 54%),
+    linear-gradient(45deg, transparent 45%, #1e293b 46%, #1e293b 48%, transparent 49%);
+  opacity: 0.45;
+}
+
+.viewport-image.road-mask::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-image: 
+    radial-gradient(circle at 30% 40%, transparent 60%, var(--green) 61%, var(--green) 65%, transparent 66%),
+    radial-gradient(circle at 70% 60%, transparent 50%, var(--green) 51%, var(--green) 55%, transparent 56%),
+    linear-gradient(45deg, transparent 45%, var(--green) 46%, var(--green) 50%, transparent 51%);
+  opacity: 0.8;
+}
+
+.viewport-overlay-text {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  font-family: monospace;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.3);
+  letter-spacing: 2px;
+  font-weight: 600;
+}
+
+/* SVG vectors */
+.skeleton-svg, .healing-svg {
+  width: 90%;
+  height: 90%;
+  z-index: 2;
+}
+
+/* GIS Grid HUD overlay */
+.gis-grid {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.grid-line {
+  position: absolute;
+  border: 1px dotted rgba(255, 255, 255, 0.15);
+}
+
+.grid-line span {
+  position: absolute;
+  font-family: monospace;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.4);
+  background: rgba(9, 13, 22, 0.8);
+  padding: 2px 4px;
+  border-radius: 2px;
+}
+
+.grid-line.lat-1 { top: 25%; left: 0; right: 0; }
+.grid-line.lat-1 span { left: 8px; transform: translateY(-50%); }
+
+.grid-line.lat-2 { top: 75%; left: 0; right: 0; }
+.grid-line.lat-2 span { left: 8px; transform: translateY(-50%); }
+
+.grid-line.lon-1 { left: 30%; top: 0; bottom: 0; }
+.grid-line.lon-1 span { top: 8px; transform: translateX(-50%); }
+
+.grid-line.lon-2 { left: 70%; top: 0; bottom: 0; }
+.grid-line.lon-2 span { top: 8px; transform: translateX(-50%); }
+
+/* Crosshair */
+.gis-crosshair {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 40px; height: 40px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 10;
+}
+.gis-crosshair::before, .gis-crosshair::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 255, 255, 0.3);
+}
+.gis-crosshair::before { top: 19px; left: 0; width: 40px; height: 2px; }
+.gis-crosshair::after { left: 19px; top: 0; width: 2px; height: 40px; }
+
+/* HUD Info Display Box */
+.hud-coordinates {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: rgba(9, 13, 22, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  z-index: 10;
+  backdrop-filter: blur(4px);
+}
+
+.hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-family: monospace;
+}
+
+.hud-row span {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.hud-row strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.hud-row .text-green {
+  color: var(--green);
+}
+
+/* Skeletonization & Healing HUD Box at Bottom */
+.skeleton-controls-hud, .healing-controls-hud {
+  background: rgba(9, 13, 22, 0.9);
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.skeleton-slider, .healing-sliders {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.healing-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.slider-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skeleton-slider label, .slider-item label {
+  font-size: 11px;
+  font-family: monospace;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.skeleton-slider label strong, .slider-item label strong {
+  color: var(--brand-blue-dim);
+}
+
+.skeleton-slider input[type="range"], .slider-item input[type="range"] {
+  width: 100%;
+  accent-color: var(--brand-blue-dim);
+}
+
+.inline-hud {
+  position: static;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  min-width: 160px;
+}
+
+/* Floating Zoom Controls */
+.viewport-controls {
+  position: absolute;
+  bottom: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 30px;
+  padding: 6px;
+  gap: 8px;
+  box-shadow: var(--shadow-lg);
+  z-index: 20;
+}
+
+.viewport-controls button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--t-fast);
+}
+
+.viewport-controls button:hover {
+  background: var(--brand-blue);
+  color: #ffffff;
+}

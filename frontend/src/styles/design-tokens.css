@@ -1,45 +1,50 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root {
-  /* ── Surface colours (exactly from mockup) ── */
-  --bg-void:          #0a0e1a;    /* page background */
-  --bg-topbar:        #0f1629;    /* topbar */
-  --bg-tabs:          #0c1220;    /* tab bar */
-  --bg-panel:         #0c1220;    /* left/right panels */
-  --bg-card:          #111827;    /* cards inside panels */
-  --bg-inset:         #0a0e1a;    /* inner metric cells */
-  --bg-map:           #0d1117;    /* map area */
+  /* ── Surface colours (Weather Light Theme) ── */
+  --bg-void:          #f3f6f9;    /* page background */
+  --bg-topbar:        #ffffff;    /* topbar */
+  --bg-tabs:          #f9fafb;    /* tab bar */
+  --bg-panel:         #ffffff;    /* left/right panels */
+  --bg-card:          #ffffff;    /* cards inside panels */
+  --bg-inset:         #f1f5f9;    /* inner metric cells */
+  --bg-map:           #e5e7eb;    /* map area */
 
   /* ── Borders ── */
-  --border-panel:     #1e2d4a;    /* panel borders */
-  --border-section:   #1a2640;    /* section dividers */
-  --border-card:      #1e2d4a;    /* card borders */
+  --border-panel:     #e2e8f0;    /* panel borders */
+  --border-section:   #f1f5f9;    /* section dividers */
+  --border-card:      #e2e8f0;    /* card borders */
 
   /* ── Text ── */
-  --text-primary:     #e2e8f0;
-  --text-secondary:   #cbd5e1;
+  --text-primary:     #1e293b;
+  --text-secondary:   #475569;
   --text-muted:       #64748b;
-  --text-dim:         #4a6080;
-  --text-dimmer:      #3d5470;
+  --text-dim:         #94a3b8;
+  --text-dimmer:      #cbd5e1;
 
   /* ── Brand ── */
-  --brand-blue:       #3b82f6;
-  --brand-blue-dim:   #1d4ed8;
-  --brand-blue-glow:  #60a5fa;
-  --brand-teal:       #7ec8f0;
+  --brand-blue:       #0ea5e9;
+  --brand-blue-dim:   #0284c7;
+  --brand-blue-glow:  #38bdf8;
+  --brand-teal:       #2dd4bf;
 
   /* ── Status / criticality ── */
   --red:              #ef4444;
-  --red-bg:           #7f1d1d;
-  --red-text:         #fca5a5;
+  --red-bg:           #fee2e2;
+  --red-text:         #b91c1c;
   --orange:           #f97316;
-  --orange-bg:        #7c2d12;
-  --orange-text:      #fdba74;
+  --orange-bg:        #ffedd5;
+  --orange-text:      #c2410c;
   --yellow:           #eab308;
-  --yellow-bg:        #713f12;
-  --yellow-text:      #fde68a;
-  --green:            #22c55e;
-  --green-dim:        #34d399;
+  --yellow-bg:        #fef9c3;
+  --yellow-text:      #a16207;
+  --green:            #10b981;
+  --green-dim:        #059669;
+
+  /* ── Shadows (for glass/elevated effect) ── */
+  --shadow-sm:        0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md:        0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.02);
+  --shadow-panel:     0 8px 24px -4px rgba(15, 23, 42, 0.08);
 
   /* ── Spacing & Sizing ── */
   --topbar-h:         48px;
