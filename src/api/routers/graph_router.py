@@ -150,7 +150,7 @@ async def extract_roads(
         # Only bridge disconnected components whose nearest nodes are within
         # MAX_BRIDGE_M metres of each other. This avoids creating phantom paths
         # through buildings / walls. Components further apart are left separate.
-        MAX_BRIDGE_M = 80.0  # metres — tune this threshold
+        MAX_BRIDGE_M = 5.0  # metres — only bridge genuine OSM precision gaps, NOT physical separations
 
         def node_coords(n):
             d = G.nodes[n]
