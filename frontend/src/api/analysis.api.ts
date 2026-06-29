@@ -18,11 +18,12 @@ export function useResilienceReport() {
   })
 }
 
-export function useGatekeeperNodes(topN = 50) {
-  return useQuery<{ nodes: CriticalNode[] }>({
-    queryKey: ['analysis', 'gatekeeper', topN],
-    queryFn: () => api.get('/analysis/gatekeeper', { params: { top_n: topN } }).then((r) => r.data),
+export function useGatekeeperNodes(topN = 50, bbox: string | null = null, enabled = true) {
+  return useQuery<{ nodes: CriticalNode[]; total: number }>({
+    queryKey: ['analysis', 'gatekeeper', topN, bbox],
+    queryFn: () => api.get('/analysis/gatekeeper', { params: { top_n: topN, bbox: bbox || undefined } }).then((r) => r.data),
     staleTime: 10 * 60_000,
+    enabled: enabled && !!bbox
   })
 }
 

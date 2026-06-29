@@ -33,3 +33,12 @@ export function useCriticalityMap(topN = 50) {
     placeholderData: { features: [] },
   })
 }
+
+export function useRealtimeExtraction(bbox: string | null) {
+  return useQuery<{ type: 'FeatureCollection', features: any[] }>({
+    queryKey: ['graph', 'extract', bbox],
+    queryFn: () => api.get('/graph/extract', { params: { bbox } }).then((r) => r.data),
+    enabled: !!bbox,
+    staleTime: 5 * 60_000,
+  })
+}

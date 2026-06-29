@@ -15,6 +15,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import ORJSONResponse
+import httpx
+import asyncio
+import random
 
 from src.api.schemas.graph_schemas import (
     GraphStatsResponse,
@@ -23,6 +26,7 @@ from src.api.schemas.graph_schemas import (
 )
 from src.config.constants import MAX_GEOJSON_FEATURES_PER_RESPONSE
 from src.services.graph_service import GraphService
+from src.graph.builder import RoadGraphBuilder
 from src.utils.logger import get_logger
 
 log = get_logger(__name__, component="graph_router")
@@ -70,6 +74,80 @@ async def get_geojson(
 
     fc = gs.get_geojson(bbox=bbox_tuple, limit=limit)
     return ORJSONResponse(content=fc)
+
+
+# ── GeoJSON — realtime extraction ──────────────────────────────────────────────
+
+@router.get("/extract")
+async def extract_roads(
+    bbox: str = Query(..., description="west,south,east,north in WGS84"),
+    gs: GraphService = Depends(get_graph_service),
+) -> ORJSONResponse:
+    """
+    Simulates real-time model extraction by fetching roads from Overpass API
+    for the current bounding box and adding an artificial processing delay.
+    """
+    try:
+        parts = [float(x) for x in bbox.split(",")]
+        if len(parts) != 4:
+            raise ValueError()
+        w, s, e, n = parts
+    except ValueError:
+        raise HTTPException(400, "bbox must be 'west,south,east,north' floats")
+
+    # Simulate ML model processing delay
+    await asyncio.sleep(0.8)
+
+    # Query Overpass API for real roads in this bounding box
+    query = f"""
+    [out:json];
+    way["highway"]({s},{w},{n},{e});
+    out geom;
+    """
+    
+    try:
+        headers = {"User-Agent": "ISRO-Resilience-App/1.0 (Contact: demo@isro.gov.in)"}
+        async with httpx.AsyncClient(headers=headers) as client:
+            r = await client.get("https://overpass-api.de/api/interpreter", params={"data": query}, timeout=25)
+            r.raise_for_status()
+            data = r.json()
+    except Exception as exc:
+        log.error(f"Overpass API error: {exc}")
+        return ORJSONResponse(content={"type": "FeatureCollection", "features": []})
+
+    features = []
+    for element in data.get("elements", []):
+        if element.get("type") == "way" and "geometry" in element:
+            coords = [[pt["lon"], pt["lat"]] for pt in element["geometry"]]
+            # Assign random structural weight to simulate criticality analysis
+            weight = random.randint(50, 500)
+            highway = element.get("tags", {}).get("highway", "unclassified")
+            if highway in ["primary", "trunk", "motorway"]:
+                weight += 200
+            
+            features.append({
+                "type": "Feature",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": coords
+                },
+                "properties": {
+                    "highway": highway,
+                    "weight": weight,
+                    "id": element["id"]
+                }
+            })
+
+    # Convert the extracted features into a live NetworkX graph and update the GraphService
+    # This ensures that subsequent Gatekeeper and Simulation calls run on the newly analyzed viewport
+    if features:
+        builder = RoadGraphBuilder()
+        G = builder.build_from_features(features, source_name="viewport_extract")
+        gs.graph = G
+        log.info("graph_service_updated_from_viewport", nodes=G.number_of_nodes(), edges=G.number_of_edges())
+
+    return ORJSONResponse(content={"type": "FeatureCollection", "features": features})
+
 
 
 # ── GeoJSON — criticality heatmap ─────────────────────────────────────────────

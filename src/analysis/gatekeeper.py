@@ -58,7 +58,7 @@ class GatekeeperAnalyser:
     def __init__(self, G: nx.MultiDiGraph) -> None:
         self.G = G
 
-    def rank(self, top_n: int = CRITICALITY_TOP_N) -> list[dict]:
+    def rank(self, top_n: int = CRITICALITY_TOP_N, bbox: tuple[float, float, float, float] | None = None) -> list[dict]:
         """
         Return top-N critical nodes as a list of dicts (API-serialisable).
         """
@@ -92,19 +92,31 @@ class GatekeeperAnalyser:
         ranked_indices = np.argsort(criticality)[::-1]
 
         results: list[dict] = []
-        for rank, idx in enumerate(ranked_indices[:top_n], start=1):
+        count = 0
+        for rank, idx in enumerate(ranked_indices, start=1):
             node_id = node_ids[idx]
             node_data = self.G.nodes.get(node_id, {})
+            lat = node_data.get("y", node_data.get("lat", 0.0))
+            lon = node_data.get("x", node_data.get("lon", 0.0))
+            
+            if bbox:
+                w, s, e, n = bbox
+                if not (w <= lon <= e and s <= lat <= n):
+                    continue
+
             results.append({
                 "node_id": node_id,
-                "lat": node_data.get("y", node_data.get("lat", 0.0)),
-                "lon": node_data.get("x", node_data.get("lon", 0.0)),
+                "lat": float(lat),
+                "lon": float(lon),
                 "betweenness": float(b_values[idx]),
                 "closeness": float(node_data.get("closeness", 0.0)),
                 "flood_risk_score": float(f_values[idx]),
                 "criticality_score": float(criticality[idx]),
-                "rank": rank,
+                "rank": count + 1,
             })
+            count += 1
+            if count >= top_n:
+                break
 
-        log.info("gatekeeper_done", n_nodes=len(results), top_score=results[0]["criticality_score"])
+        log.info("gatekeeper_done", n_nodes=len(results), top_score=results[0]["criticality_score"] if results else 0)
         return results

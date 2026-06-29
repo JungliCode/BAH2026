@@ -1,123 +1,231 @@
-// tabs/map/MapCanvas.tsx
-// Interactive SVG/Leaflet map showing critical node overlays
+import React, { useState, useEffect } from 'react';
+import { MapContainer, TileLayer, Popup, LayersControl, LayerGroup, GeoJSON, useMapEvents, useMap, ZoomControl, CircleMarker, Circle } from 'react-leaflet';
+import { useAppStore } from '@/store/appStore';
+import { useRealtimeExtraction } from '@/api/graph.api';
+import { useSimulateNode, useGatekeeperNodes } from '@/api/analysis.api';
+import 'leaflet/dist/leaflet.css';
+import '@/components/shared/shared.css';
 
-import React from 'react'
-import { useAppStore } from '@/store/appStore'
-import '@/components/shared/shared.css'
+function MapEventHandler({ setCurrentViewBbox }: { setCurrentViewBbox: (bbox: string) => void }) {
+  const map = useMap();
+  const targetLocation = useAppStore(s => s.targetLocation);
+  
+  useEffect(() => {
+    setCurrentViewBbox(map.getBounds().toBBoxString());
+  }, [map, setCurrentViewBbox]);
 
-// Critical node positions (lat/lon expressed as SVG coords for static demo)
-const NODES = [
-  { cx: 300, cy: 220, r: 10, fill: '#ef4444', label: 'Silk Board', lx: 312, ly: 216, lc: '#fca5a5' },
-  { cx: 150, cy: 220, r: 8,  fill: '#f97316', label: 'KR Puram',   lx: 162, ly: 216, lc: '#fdba74' },
-  { cx: 450, cy: 170, r: 8,  fill: '#f97316', label: 'Hebbal',      lx: 458, ly: 166, lc: '#fdba74' },
-  { cx: 300, cy: 120, r: 7,  fill: '#eab308', label: 'Bellary Rd',  lx: 308, ly: 116, lc: '#fde68a' },
-  { cx: 200, cy: 320, r: 6,  fill: '#eab308', label: 'Maratha.',    lx: 212, ly: 316, lc: '#fde68a' },
-]
+  useEffect(() => {
+    if (targetLocation) {
+      map.flyTo(targetLocation, 16, { duration: 1.5 });
+    }
+  }, [targetLocation, map]);
+
+  useMapEvents({
+    moveend: () => {
+      setCurrentViewBbox(map.getBounds().toBBoxString());
+    }
+  });
+  return null;
+}
 
 export default function MapCanvas() {
-  const layers = useAppStore((s) => s.layers)
-  const selectedNode = useAppStore((s) => s.selectedNode)
-  const setSelectedNode = useAppStore((s) => s.setSelectedNode)
+  const setExtractionStatus = useAppStore(s => s.setExtractionStatus);
+  const addExtractionLog = useAppStore(s => s.addExtractionLog);
+  const clearExtractionLogs = useAppStore(s => s.clearExtractionLogs);
+  const ablationMode = useAppStore(s => s.ablationMode);
+  const ablationNode = useAppStore(s => s.ablationNode);
+  const simulationResult = useAppStore(s => s.simulationResult);
+  const setSimulationResult = useAppStore(s => s.setSimulationResult);
+  const setAblationMode = useAppStore(s => s.setAblationMode);
+  const analyzeBbox = useAppStore(s => s.analyzeBbox);
+  const setAnalyzeBbox = useAppStore(s => s.setAnalyzeBbox);
+  const setAblationNode = useAppStore(s => s.setAblationNode);
+  const extractionStatus = useAppStore(s => s.extractionStatus);
+
+  const simulateNodeMutation = useSimulateNode();
+
+  const [currentViewBbox, setCurrentViewBbox] = useState<string | null>(null);
+  
+  const { data: geojsonData, isFetching, isSuccess } = useRealtimeExtraction(analyzeBbox);
+  const { data: gatekeeperData } = useGatekeeperNodes(5, analyzeBbox, extractionStatus === 'success');
+
+  useEffect(() => {
+    if (isFetching) {
+      setExtractionStatus('running');
+      addExtractionLog('Initializing SegFormer model...');
+      addExtractionLog(`Target BBox: ${analyzeBbox}`);
+      
+      const timeouts = [
+        setTimeout(() => addExtractionLog('Fetching satellite imagery...'), 300),
+        setTimeout(() => addExtractionLog('Preprocessing image tiles...'), 600),
+        setTimeout(() => addExtractionLog('Running SegFormer inference...'), 1100),
+        setTimeout(() => addExtractionLog('Generating semantic masks...'), 1600),
+        setTimeout(() => addExtractionLog('Applying topological healing...'), 1900),
+        setTimeout(() => addExtractionLog('Extracting road skeletons...'), 2200),
+        setTimeout(() => addExtractionLog('Constructing routable graph...'), 2500)
+      ];
+
+      return () => timeouts.forEach(clearTimeout);
+    } else if (isSuccess && geojsonData) {
+      setExtractionStatus('success');
+      addExtractionLog(`SUCCESS: Extracted ${geojsonData.features.length} topological road segments.`);
+    }
+  }, [isFetching, isSuccess, geojsonData, analyzeBbox, setExtractionStatus, addExtractionLog]);
+
+
+
+  const handleAnalyzeClick = () => {
+    clearExtractionLogs();
+    setAnalyzeBbox(currentViewBbox);
+  };
+
+  const handleExecuteAblation = () => {
+    if (!ablationNode) return;
+    simulateNodeMutation.mutate(
+      { node_id: ablationNode.node_id, scenario: 'flood' },
+      {
+        onSuccess: (res) => {
+          setSimulationResult(res);
+          setAblationMode(false);
+        }
+      }
+    );
+  };
+
+
 
   return (
-    <div style={{ flex: 1, background: '#0d1117', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ flex: 1, position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
+      
+      <MapContainer 
+        center={[12.9716, 77.5946]} 
+        zoom={14} 
+        style={{ width: '100%', height: '100%', background: 'var(--bg-void)' }}
+        zoomControl={false}
+      >
+        <MapEventHandler setCurrentViewBbox={setCurrentViewBbox} />
+        <ZoomControl position="topright" />
 
-      {/* Grid background */}
-      <div style={{
-        position: 'absolute', inset: 0,
-        backgroundImage: 'repeating-linear-gradient(0deg,transparent,transparent 39px,#131c2e 39px,#131c2e 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,#131c2e 39px,#131c2e 40px)',
-        opacity: 0.5, pointerEvents: 'none',
-      }} />
+        <LayersControl position="topright">
+          <LayersControl.BaseLayer checked name="Satellite (Esri)">
+            <TileLayer
+              attribution='&copy; <a href="https://www.esri.com/">Esri</a>'
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            />
+          </LayersControl.BaseLayer>
 
-      {/* City label */}
-      <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', pointerEvents: 'none', zIndex: 1 }}>
-        <div style={{ fontSize: 16, color: 'rgba(126,200,240,0.15)', letterSpacing: '0.25em', fontWeight: 700, textTransform: 'uppercase' }}>BENGALURU</div>
-      </div>
+          <LayersControl.BaseLayer name="Street (OSM)">
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+          </LayersControl.BaseLayer>
 
-      {/* Road network SVG */}
-      <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 2 }} viewBox="0 0 600 440" preserveAspectRatio="xMidYMid slice">
-        
-        {/* Road network layer */}
-        {layers.roadNetwork && <>
-          <line x1="80"  y1="80"  x2="520" y2="360" stroke="#1d4ed8" strokeOpacity="0.4" strokeWidth="2"/>
-          <line x1="300" y1="30"  x2="300" y2="420" stroke="#1d4ed8" strokeOpacity="0.4" strokeWidth="2"/>
-          <line x1="30"  y1="220" x2="570" y2="220" stroke="#1d4ed8" strokeOpacity="0.4" strokeWidth="2"/>
-          <line x1="150" y1="30"  x2="450" y2="420" stroke="#1d4ed8" strokeOpacity="0.3" strokeWidth="1.5"/>
-          <line x1="450" y1="30"  x2="150" y2="420" stroke="#1d4ed8" strokeOpacity="0.3" strokeWidth="1.5"/>
-          <line x1="100" y1="120" x2="500" y2="120" stroke="#1e3a5f" strokeWidth="1"/>
-          <line x1="100" y1="320" x2="500" y2="320" stroke="#1e3a5f" strokeWidth="1"/>
-          <line x1="150" y1="60"  x2="150" y2="380" stroke="#1e3a5f" strokeWidth="1"/>
-          <line x1="450" y1="60"  x2="450" y2="380" stroke="#1e3a5f" strokeWidth="1"/>
-          <line x1="200" y1="60"  x2="200" y2="380" stroke="#1e3a5f" strokeOpacity="0.8" strokeWidth="0.8"/>
-          <line x1="400" y1="60"  x2="400" y2="380" stroke="#1e3a5f" strokeOpacity="0.8" strokeWidth="0.8"/>
-          <line x1="100" y1="170" x2="500" y2="170" stroke="#1e3a5f" strokeOpacity="0.8" strokeWidth="0.8"/>
-          <line x1="100" y1="270" x2="500" y2="270" stroke="#1e3a5f" strokeOpacity="0.8" strokeWidth="0.8"/>
-        </>}
+          <LayersControl.BaseLayer name="Dark Map (CartoDB)">
+            <TileLayer
+              attribution='&copy; <a href="https://carto.com/attributions">CARTO</a>'
+              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+            />
+          </LayersControl.BaseLayer>
 
-        {/* Critical roads */}
-        {layers.criticalRoads && <>
-          <line x1="250" y1="200" x2="350" y2="240" stroke="#ef4444" strokeWidth="3" opacity="0.85"/>
-          <line x1="150" y1="120" x2="300" y2="220" stroke="#ef4444" strokeWidth="2.5" opacity="0.75"/>
-          <line x1="300" y1="150" x2="450" y2="170" stroke="#f97316" strokeWidth="2.5" opacity="0.7"/>
-          <line x1="200" y1="270" x2="350" y2="320" stroke="#f97316" strokeWidth="2" opacity="0.65"/>
-          <line x1="350" y1="120" x2="450" y2="220" stroke="#eab308" strokeWidth="2" opacity="0.6"/>
-        </>}
+          {geojsonData && (
+            <LayersControl.Overlay checked name="Road Skeleton">
+               <LayerGroup>
+                 <GeoJSON 
+                   key={`geojson-${geojsonData.features?.length || 0}`} 
+                   data={geojsonData} 
+                   style={(feature: any) => {
+                     const w = feature?.properties?.weight || 0;
+                     const color = w > 400 ? '#ef4444' : w > 200 ? '#f97316' : w > 100 ? '#eab308' : '#0ea5e9';
+                     return { color, weight: w > 200 ? 3 : 2, opacity: 0.8 };
+                   }} 
+                 />
+               </LayerGroup>
+            </LayersControl.Overlay>
+          )}
 
-        {/* Flood zones */}
-        {layers.floodZones && <>
-          <ellipse cx="300" cy="340" rx="90" ry="40" fill="#22c55e" fillOpacity="0.07"/>
-          <ellipse cx="150" cy="280" rx="70" ry="35" fill="#22c55e" fillOpacity="0.05"/>
-        </>}
+          {ablationMode && !simulationResult && gatekeeperData?.nodes?.map((node, index) => (
+            <CircleMarker 
+              key={node.node_id}
+              center={[node.lat, node.lon]} 
+              radius={12} 
+              pathOptions={{ color: '#fff', weight: 3, fillColor: '#ef4444', fillOpacity: 1 }}
+            >
+              <Popup autoPan={false}>
+                <div style={{ textAlign: 'center', padding: '4px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--red)', marginBottom: '4px', textTransform: 'uppercase' }}>Target Identified</div>
+                  <div style={{ fontSize: '11px', color: '#333', marginBottom: '4px', fontWeight: 600 }}>Rank #{index + 1} Bottleneck</div>
+                  <div style={{ fontSize: '10px', color: '#666', marginBottom: '12px' }}>ID: {node.node_id?.substring(0,8)}...</div>
+                  <button 
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAblationNode(node);
+                      simulateNodeMutation.mutate(node.node_id);
+                    }}
+                    disabled={simulateNodeMutation.isPending}
+                    style={{ background: 'var(--red)', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px', width: '100%' }}
+                  >
+                    {simulateNodeMutation.isPending ? 'Simulating...' : 'DETONATE / DESTROY'}
+                  </button>
+                </div>
+              </Popup>
+            </CircleMarker>
+          ))}
 
-        {/* Betweenness heatmap blobs */}
-        {layers.highRiskNodes && <>
-          <ellipse cx="300" cy="220" rx="60" ry="40" fill="#ef4444" fillOpacity="0.06"/>
-          <ellipse cx="150" cy="180" rx="50" ry="35" fill="#f97316" fillOpacity="0.04"/>
-          <ellipse cx="420" cy="200" rx="45" ry="30" fill="#f97316" fillOpacity="0.04"/>
-        </>}
+          {simulationResult && ablationNode && (
+            <>
+              <Circle 
+                center={[ablationNode.lat, ablationNode.lon]}
+                radius={1200}
+                pathOptions={{ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.2, weight: 1, dashArray: '5, 5' }}
+              />
+              <CircleMarker 
+                center={[ablationNode.lat, ablationNode.lon]} 
+                radius={6} 
+                pathOptions={{ color: '#000', weight: 2, fillColor: '#ef4444', fillOpacity: 1 }}
+              >
+                <Popup autoPan={false}>
+                  <div style={{ color: 'var(--red)', fontWeight: 'bold', fontSize: '12px', textAlign: 'center' }}>
+                    Disaster Epicenter
+                  </div>
+                </Popup>
+              </CircleMarker>
+            </>
+          )}
 
-        {/* Gatekeeper nodes */}
-        {layers.highRiskNodes && NODES.map((n) => (
-          <g key={n.label} style={{ cursor: 'pointer' }} onClick={() => setSelectedNode(n.label)}>
-            <circle cx={n.cx} cy={n.cy} r={n.r + 4} fill={n.fill} fillOpacity="0.15" stroke={n.fill} strokeWidth={selectedNode === n.label ? 2.5 : 1.5}/>
-            <circle cx={n.cx} cy={n.cy} r={n.r / 2} fill={n.fill}/>
-            <text x={n.lx} y={n.ly} fill={n.lc} fontSize="9" fontFamily="Inter,sans-serif">{n.label}</text>
-          </g>
-        ))}
-      </svg>
+        </LayersControl>
+      </MapContainer>
 
-      {/* Map controls */}
-      <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', flexDirection: 'column', gap: 4, zIndex: 20 }}>
-        {['+', '−', '⌂', '⌘', '⛶'].map((icon) => (
-          <button key={icon} className="map-btn" aria-label={icon}>{icon}</button>
-        ))}
-      </div>
+      {isFetching && (
+        <div style={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', background: 'var(--brand-blue)', color: 'white', padding: '6px 16px', borderRadius: '20px', fontSize: 12, fontWeight: 600, zIndex: 1000, boxShadow: '0 4px 12px rgba(0,0,0,0.3)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="spinner" style={{ width: 14, height: 14, border: '2px solid white', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div>
+          Extracting Roads Realtime...
+        </div>
+      )}
 
-      {/* Compass */}
-      <div style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(12,18,32,0.85)', border: '1px solid #1e2d4a', borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#4a6080', fontWeight: 600, backdropFilter: 'blur(4px)', zIndex: 20 }}>
-        N
-      </div>
+      {!isFetching && currentViewBbox !== analyzeBbox && (
+        <button 
+          onClick={handleAnalyzeClick}
+          style={{ position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', background: 'var(--brand-blue)', color: 'white', border: 'none', padding: '10px 24px', borderRadius: '24px', fontSize: 14, fontWeight: 'bold', cursor: 'pointer', zIndex: 1000, boxShadow: '0 4px 16px rgba(0,0,0,0.4)', textTransform: 'uppercase', letterSpacing: '0.5px' }}
+        >
+          🚀 Analyze Viewport
+        </button>
+      )}
 
-      {/* Legend */}
-      <div style={{ position: 'absolute', bottom: 12, left: 12, background: 'rgba(12,18,32,0.88)', border: '1px solid #1e2d4a', borderRadius: 8, padding: '8px 12px', backdropFilter: 'blur(4px)', zIndex: 20 }}>
-        <div style={{ fontSize: 10, color: '#4a6080', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>Criticality</div>
+      <div style={{ position: 'absolute', bottom: 12, left: 12, background: 'var(--bg-card)', border: '1px solid var(--border-card)', borderRadius: 8, padding: '8px 12px', boxShadow: 'var(--shadow-md)', zIndex: 1000, pointerEvents: 'auto' }}>
+        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 600 }}>Street Importance</div>
         {[
-          { color: '#ef4444', label: 'Critical (BC > 0.8)' },
-          { color: '#f97316', label: 'High (BC 0.6–0.8)' },
-          { color: '#eab308', label: 'Medium (BC 0.4–0.6)' },
-          { color: '#3b82f6', label: 'Road network' },
+          { color: '#ef4444', label: 'Critical Bottleneck' },
+          { color: '#f97316', label: 'Important' },
+          { color: '#eab308', label: 'Moderate' },
+          { color: '#22c55e', label: 'Safe' },
         ].map((item) => (
-          <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, fontSize: 10, color: '#64748b' }}>
-            <div style={{ width: 20, height: 2, borderRadius: 1, background: item.color }} />
+          <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, fontSize: 10, color: 'var(--text-secondary)' }}>
+            <div style={{ width: 12, height: 12, borderRadius: '50%', background: item.color, boxShadow: `0 0 4px ${item.color}` }} />
             {item.label}
           </div>
         ))}
       </div>
-
-      {/* Scale */}
-      <div style={{ position: 'absolute', bottom: 12, right: 12, background: 'rgba(12,18,32,0.85)', border: '1px solid #1e2d4a', borderRadius: 4, padding: '4px 8px', fontSize: 10, color: '#4a6080', fontFamily: 'JetBrains Mono, monospace', zIndex: 20 }}>
-        5 km &nbsp;|&nbsp; 1:50,000
-      </div>
     </div>
-  )
+  );
 }

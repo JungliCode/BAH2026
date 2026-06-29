@@ -105,6 +105,7 @@ def load_model(checkpoint_path: Path) -> RoadSegFormer:
         config=config,
         ignore_mismatched_sizes=True,
         cache_dir=str(settings.hf_cache_dir),
+        use_safetensors=False,
     )
     instance = RoadSegFormer(hf_model)
     
@@ -114,36 +115,7 @@ def load_model(checkpoint_path: Path) -> RoadSegFormer:
         # If it doesn't have the wrapper prefix, we prefix it so it matches RoadSegFormer's internal state dict structure
         state_dict = {f"model.{k}": v for k, v in state_dict.items()}
 
-    # Check for older SegFormer keys (stages vs encoder) and remap them to current HuggingFace format
-    mapped_dict = {}
-    for k, v in state_dict.items():
-        # Map decode_head linear projections
-        k = k.replace("decode_head.linear_projections.", "decode_head.linear_c.")
-        
-        if "segformer.stages." in k:
-            # Map stages.X to encoder
-            for i in range(4):
-                k = k.replace(f"segformer.stages.{i}.layer_norm", f"segformer.encoder.layer_norm.{i}")
-                k = k.replace(f"segformer.stages.{i}.patch_embeddings", f"segformer.encoder.patch_embeddings.{i}")
-                
-                # Map blocks: stages.X.blocks.Y -> encoder.block.X.Y
-                for j in range(10): # Max blocks in a stage
-                    if f"stages.{i}.blocks.{j}." in k:
-                        k = k.replace(f"stages.{i}.blocks.{j}.", f"encoder.block.{i}.{j}.")
-            
-            # Map internal block layers
-            k = k.replace(".layernorm_before", ".layer_norm_1")
-            k = k.replace(".layernorm_after", ".layer_norm_2")
-            k = k.replace(".attention.q_proj", ".attention.self.query")
-            k = k.replace(".attention.k_proj", ".attention.self.key")
-            k = k.replace(".attention.v_proj", ".attention.self.value")
-            k = k.replace(".attention.o_proj", ".attention.output.dense")
-            k = k.replace(".attention.sequence_reduction.sequence_reduction", ".attention.self.sr")
-            k = k.replace(".attention.sequence_reduction.layer_norm", ".attention.self.layer_norm")
-            k = k.replace(".mlp.fc1", ".mlp.dense1")
-            k = k.replace(".mlp.fc2", ".mlp.dense2")
-            
-        mapped_dict[k] = v
+    mapped_dict = state_dict
         
     state_dict = mapped_dict
 
