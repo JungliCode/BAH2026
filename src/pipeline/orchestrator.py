@@ -73,7 +73,8 @@ class PipelineOrchestrator:
             # 4. Graph Construction
             log.info("Running Graph Service")
             t_stage = time.time()
-            road_graph = self.graph.run(post_result.features)
+            is_cartesian = metadata.get("is_cartesian", False) if metadata else False
+            road_graph = self.graph.run(post_result.features, is_cartesian=is_cartesian)
             result.graph = road_graph
             result.execution_metadata["time_graph_s"] = round(time.time() - t_stage, 2)
             

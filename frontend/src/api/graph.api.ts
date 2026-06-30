@@ -16,10 +16,10 @@ export function useGraphStats() {
   })
 }
 
-export function useGraphGeoJSON(enabled = true) {
+export function useGraphGeoJSON(enabled = true, sessionId = 'default') {
   return useQuery({
-    queryKey: ['graph', 'geojson'],
-    queryFn: () => api.get('/graph/geojson', { params: { limit: 5000 } }).then((r) => r.data),
+    queryKey: ['graph', 'geojson', sessionId],
+    queryFn: () => api.get('/graph/geojson', { params: { limit: 5000, session_id: sessionId } }).then((r) => r.data),
     staleTime: 5 * 60_000,
     enabled,
   })

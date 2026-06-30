@@ -1,0 +1,69 @@
+
+/* Driver.js Custom Blue Theme (Figma Match) */
+.driverjs-theme {
+  background-color: #4392f1 !important; /* Material Blue */
+  color: white !important;
+  border-radius: 8px !important;
+  font-family: inherit !important;
+  padding: 16px !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+}
+
+.driverjs-theme .driver-popover-title {
+  color: white !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  margin-bottom: 8px !important;
+  margin-top: 0 !important;
+}
+
+.driverjs-theme .driver-popover-description {
+  color: rgba(255, 255, 255, 0.95) !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+}
+
+.driverjs-theme .driver-popover-progress-text {
+  color: rgba(255, 255, 255, 0.8) !important;
+  font-size: 12px !important;
+}
+
+.driverjs-theme .driver-popover-footer {
+  margin-top: 16px !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+}
+
+.driverjs-theme .driver-popover-next-btn, 
+.driverjs-theme .driver-popover-prev-btn, 
+.driverjs-theme .driver-popover-done-btn {
+  background: transparent !important;
+  color: white !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  border-radius: 4px !important;
+  padding: 6px 16px !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  transition: background 0.2s !important;
+  text-shadow: none !important;
+}
+
+.driverjs-theme .driver-popover-next-btn:hover, 
+.driverjs-theme .driver-popover-prev-btn:hover, 
+.driverjs-theme .driver-popover-done-btn:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+.driverjs-theme .driver-popover-close-btn {
+  color: white !important;
+  opacity: 0.8 !important;
+}
+
+.driverjs-theme .driver-popover-close-btn:hover {
+  opacity: 1 !important;
+}
+
+.driverjs-theme .driver-popover-arrow {
+  border-color: #4392f1 transparent transparent transparent !important;
+}

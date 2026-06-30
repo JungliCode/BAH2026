@@ -36,9 +36,14 @@ log = get_logger(__name__, component="graph_router")
 router = APIRouter(prefix="/graph", tags=["Graph"])
 
 
-def get_graph_service(request: Request) -> GraphService:
+def get_graph_service(request: Request, session_id: str = Query("default")) -> GraphService:
     """FastAPI DI: pull the pre-loaded GraphService from app state."""
-    return request.app.state.graph_service
+    if session_id == "default":
+        return request.app.state.graph_service
+    else:
+        if not hasattr(request.app.state, "local_graphs") or session_id not in request.app.state.local_graphs:
+            raise HTTPException(404, "Local session not found or expired.")
+        return request.app.state.local_graphs[session_id]
 
 
 # ── Stats ─────────────────────────────────────────────────────────────────────

@@ -2,8 +2,9 @@ import React, { useEffect, useRef } from 'react';
 import './GridDashboard.css';
 
 import MapCanvas from '@/components/tabs/map/MapCanvas';
+import TourGuide from '@/components/TourGuide';
 import { useAppStore } from '@/store/appStore';
-import { useResilienceReport, useGatekeeperNodes } from '@/api/analysis.api';
+import { useResilienceReport, useGatekeeperNodes, useEvaluationMetrics } from '@/api/analysis.api';
 import { AlertTriangle, Activity } from 'lucide-react';
 
 export default function GridDashboard() {
@@ -34,8 +35,12 @@ export default function GridDashboard() {
     setRoutingMode(false);
   };
   
-  const { data: resilience } = useResilienceReport();
+  const { data: resilience } = useResilienceReport('default', extractionStatus === 'success');
   const { data: gatekeeperData } = useGatekeeperNodes(10, analyzeBbox, extractionStatus === 'success');
+  const { data: evalMetrics, isFetching: evalLoading } = useEvaluationMetrics(
+    analyzeBbox,
+    extractionStatus === 'success',
+  );
 
   const logsEndRef = useRef<HTMLDivElement>(null);
   
@@ -45,12 +50,160 @@ export default function GridDashboard() {
     }
   }, [extractionLogs, extractionStatus]);
 
+  const routingOrigin = useAppStore(s => s.routingOrigin);
+  const routingDest = useAppStore(s => s.routingDest);
+  const routingMode = useAppStore(s => s.routingMode);
+  const [lat, setLat] = React.useState('12.9716');
+  const [lng, setLng] = React.useState('77.5946');
+
+  const handleNavigate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedLat = parseFloat(lat);
+    const parsedLng = parseFloat(lng);
+    if (!isNaN(parsedLat) && !isNaN(parsedLng)) {
+      setTargetLocation([parsedLat, parsedLng]);
+    }
+  };
+
   return (
     <div className="grid-dashboard">
+      <TourGuide />
       <div className="grid-main">
+        {/* Left Column (Tools & Metrics) */}
+        <div className="grid-left" style={{ overflowY: 'auto', paddingRight: '4px' }}>
+          {/* Routing Tools */}
+          <div id="tour-emergency-routing" className="widget-card" style={{ padding: '12px' }}>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '12px', fontWeight: 600 }}>Emergency Routing</div>
+            
+            <button 
+              onClick={() => setRoutingMode(!routingMode)}
+              style={{ 
+                width: '100%', padding: '10px', background: routingMode ? 'var(--bg-void)' : 'rgba(14, 165, 233, 0.1)', 
+                color: routingMode ? 'var(--text-muted)' : 'var(--brand-blue)', 
+                border: routingMode ? '1px solid var(--border-panel)' : '1px solid rgba(14, 165, 233, 0.3)', 
+                borderRadius: '6px', fontWeight: 600, fontSize: '12px', cursor: 'pointer',
+                marginBottom: '12px'
+              }}>
+              {routingMode ? 'Cancel Routing' : 'Find Shortest Path'}
+            </button>
+            
+            {routingMode && (
+              <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
+                <div style={{ marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ color: routingOrigin ? 'var(--green)' : 'var(--text-muted)' }}>●</span> 
+                  Origin: {routingOrigin ? `Selected (${routingOrigin.node_id.substring(0,8)})` : 'Click on map...'}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ color: routingDest ? 'var(--brand-blue)' : 'var(--text-muted)' }}>●</span> 
+                  Dest: {routingDest ? `Selected (${routingDest.node_id.substring(0,8)})` : (routingOrigin ? 'Click on map...' : 'Waiting for Origin...')}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Map Navigation */}
+          <div id="tour-map-navigation" className="widget-card" style={{ padding: '12px' }}>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '10px', fontWeight: 600 }}>Map Navigation</div>
+            <form onSubmit={handleNavigate} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '12px' }}>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>Latitude</label>
+                  <input 
+                    type="text" 
+                    value={lat} 
+                    onChange={e => setLat(e.target.value)}
+                    style={{ width: '100%', background: 'var(--bg-inset)', border: '1px solid var(--border-panel)', padding: '8px', borderRadius: '4px', color: 'var(--text-primary)', fontSize: '12px' }} 
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>Longitude</label>
+                  <input 
+                    type="text" 
+                    value={lng} 
+                    onChange={e => setLng(e.target.value)}
+                    style={{ width: '100%', background: 'var(--bg-inset)', border: '1px solid var(--border-panel)', padding: '8px', borderRadius: '4px', color: 'var(--text-primary)', fontSize: '12px' }} 
+                  />
+                </div>
+              </div>
+              <button type="submit" style={{ background: 'var(--brand-blue)', color: 'white', border: 'none', padding: '10px', borderRadius: '4px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', marginTop: '4px' }}>
+                Go to Coordinates
+              </button>
+            </form>
+          </div>
+
+          {/* Network Resilience Index Panel */}
+          <div id="tour-resilience-index" className="widget-card" style={{ padding: '12px' }}>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '10px', fontWeight: 600 }}>Network Resilience Index</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Fiedler Eigenvalue</span>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--brand-blue)' }}>
+                  {extractionStatus === 'success' ? (resilience?.fiedler_value.toFixed(4) || '---') : '---'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Global Efficiency</span>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-primary)' }}>
+                  {extractionStatus === 'success' ? ((resilience?.global_efficiency || 0).toFixed(3)) : '---'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Connectivity Ratio</span>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--green)' }}>
+                  {extractionStatus === 'success' ? `${((resilience?.connectivity_ratio || 0) * 100).toFixed(1)}%` : '---'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-panel)', paddingTop: '8px', marginTop: '2px' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Total Nodes / Edges</span>
+                <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                  {extractionStatus === 'success' ? `${resilience?.n_nodes || 0} / ${resilience?.n_edges || 0}` : '--- / ---'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Core Technical Metrics */}
+          <div id="tour-eval-metrics" className="widget-card" style={{ padding: '12px' }}>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '10px', fontWeight: 600 }}>Core Technical Metrics</div>
+            {extractionStatus !== 'success' ? (
+              <div style={{ fontSize: '10px', color: 'var(--text-muted)', textAlign: 'center', padding: '8px 0' }}>Run extraction to compute real metrics vs OSM</div>
+            ) : evalLoading ? (
+              <div style={{ fontSize: '10px', color: 'var(--brand-blue)', textAlign: 'center', padding: '8px 0' }}>⏳ Comparing with OSM ground truth...</div>
+            ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="Intersection / Union of road nodes vs OSM">IoU & Dice Score</span>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-primary)' }}>
+                  {evalMetrics ? `${evalMetrics.iou}% / ${evalMetrics.dice}%` : '---'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="IoU with 15% buffer tolerance">Length-Complete (rIoU)</span>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-primary)' }}>
+                  {evalMetrics ? `${evalMetrics.r_iou}%` : '---'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Generalisation</span>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-primary)' }}>
+                  {evalMetrics?.generalisation || '---'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="Avg path length error vs OSM ground truth">Topological Accuracy</span>
+                <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--green)' }}>
+                  {evalMetrics ? `${evalMetrics.topological_accuracy}%` : '---'}
+                </span>
+              </div>
+            </div>
+            )}
+          </div>
+
+        </div>
+
         {/* Center Map */}
         <div className="grid-center">
-          <div className="widget-card map-widget">
+          <div id="tour-world-map" className="widget-card map-widget">
             <div className="widget-header">World Map</div>
             <div className="map-container-inner" style={{ display: 'flex', flexDirection: 'column', position: 'relative', flex: 1 }}>
                <MapCanvas />
@@ -61,7 +214,7 @@ export default function GridDashboard() {
         {/* Right Column */}
         <div className="grid-right">
           
-          <div className="widget-card" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <div id="tour-realtime-logs" className="widget-card" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
             <div className="widget-header">REAL-TIME PROCESSING LOGS</div>
             <div className="widget-content" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ padding: '8px', background: 'var(--bg-inset)', borderRadius: '4px', fontFamily: 'monospace', fontSize: '11px', color: 'var(--text-secondary)' }}>
@@ -99,6 +252,7 @@ export default function GridDashboard() {
               
               {!simulationResult ? (
                 <button 
+                  id="tour-stress-test"
                   onClick={handleStressTest}
                   disabled={ablationMode || extractionStatus !== 'success' || !gatekeeperData?.nodes?.length}
                   style={{ 
@@ -108,8 +262,8 @@ export default function GridDashboard() {
                     borderRadius: '6px', fontWeight: 600, fontSize: '12px', cursor: (ablationMode || extractionStatus !== 'success') ? 'not-allowed' : 'pointer',
                     display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', transition: 'all 0.2s', flexShrink: 0
                   }}>
-                  {ablationMode ? 'Select Target on Map...' : (
-                    <><AlertTriangle size={14} /> Initiate Node Ablation Mode</>
+                  {ablationMode ? 'Select a Gatekeeper Node on Map...' : (
+                    <><AlertTriangle size={14} /> Run Stress Test (Node Ablation)</>
                   )}
                 </button>
               ) : (
@@ -145,7 +299,7 @@ export default function GridDashboard() {
                 </div>
               )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div id="tour-rankings" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginBottom: '4px' }}>Top 10 Critical Nodes Identified</div>
                 {!gatekeeperData?.nodes?.length ? (
                   <div style={{ color: 'var(--text-muted)', fontSize: '11px', padding: '12px', textAlign: 'center' }}>

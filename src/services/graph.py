@@ -12,14 +12,16 @@ class GraphService(BaseService):
     def initialize(self) -> None:
         log.info("GraphService initialized")
         
-    def run(self, features: List[Dict[str, Any]]) -> nx.MultiDiGraph:
+    def run(self, features: List[Dict[str, Any]], is_cartesian: bool = False) -> nx.MultiDiGraph:
         """
         Takes vectorised road features and returns a weighted NetworkX graph.
         """
-        log.info(f"Building graph from {len(features)} features")
+        log.info(f"Building graph from {len(features)} features (is_cartesian={is_cartesian})")
         
         # Build raw graph
-        builder = RoadGraphBuilder()
+        # For cartesian, we use a smaller snap tolerance (e.g. 5 pixels instead of 15 meters)
+        snap_tol = 5.0 if is_cartesian else 15.0
+        builder = RoadGraphBuilder(snap_tolerance_m=snap_tol, is_cartesian=is_cartesian)
         G = builder.build_from_features(features)
         
         # Weight edges

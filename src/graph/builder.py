@@ -41,9 +41,10 @@ class RoadGraphBuilder:
     Edge attributes stored: length_m, highway, width_m, osm_id, geometry, flood_risk_score
     """
 
-    def __init__(self, snap_tolerance_m: float = SNAP_TOLERANCE_M) -> None:
+    def __init__(self, snap_tolerance_m: float = SNAP_TOLERANCE_M, is_cartesian: bool = False) -> None:
         self.snap_tolerance_m = snap_tolerance_m
-        self._node_registry: dict[str, tuple[float, float]] = {}   # node_id → (lat, lon)
+        self.is_cartesian = is_cartesian
+        self._node_registry: dict[str, tuple[float, float]] = {}   # node_id → (lat, lon) or (y, x)
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -129,7 +130,10 @@ class RoadGraphBuilder:
             u = self._get_or_create_node(G, start_lat, start_lon)
             v = self._get_or_create_node(G, end_lat, end_lon)
 
-            length_m = geodesic_length_m(start_lat, start_lon, end_lat, end_lon)
+            if self.is_cartesian:
+                length_m = ((start_lon - end_lon) ** 2 + (start_lat - end_lat) ** 2) ** 0.5
+            else:
+                length_m = geodesic_length_m(start_lat, start_lon, end_lat, end_lon)
 
             # Skip zero-length or snapped duplicate edges
             if u == v or length_m == 0:
@@ -160,7 +164,11 @@ class RoadGraphBuilder:
 
         # Check if any existing node is within snap tolerance
         for existing_id, (elat, elon) in self._node_registry.items():
-            dist = geodesic_length_m(lat, lon, elat, elon)
+            if self.is_cartesian:
+                dist = ((lat - elat) ** 2 + (lon - elon) ** 2) ** 0.5
+            else:
+                dist = geodesic_length_m(lat, lon, elat, elon)
+                
             if dist < self.snap_tolerance_m:
                 return existing_id   # snap to this node
 
