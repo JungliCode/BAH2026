@@ -98,8 +98,8 @@ function DraggableTargetPin() {
   const markerRef = React.useRef<any>(null);
 
   useEffect(() => {
-    if (!isDragging && targetLocation) {
-      setPosition(targetLocation as [number, number]);
+    if (!isDragging) {
+      setPosition(targetLocation ? (targetLocation as [number, number]) : null);
     }
   }, [targetLocation, isDragging]);
 
@@ -112,9 +112,6 @@ function DraggableTargetPin() {
       icon={isDragging ? pinIconDragging : pinIconNormal}
       draggable={true}
       eventHandlers={{
-        dblclick: () => {
-          setTargetLocation(null);
-        },
         dragstart: () => setIsDragging(true),
         drag: (e) => {
           const marker = e.target;
@@ -388,7 +385,7 @@ export default function MapCanvas() {
           onClick={handleAnalyzeClick}
           style={{ position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', background: 'var(--brand-blue)', color: 'white', border: 'none', padding: '10px 24px', borderRadius: '24px', fontSize: 14, fontWeight: 'bold', cursor: 'pointer', zIndex: 1000, boxShadow: '0 4px 16px rgba(0,0,0,0.4)', textTransform: 'uppercase', letterSpacing: '0.5px' }}
         >
-         Start Model
+         Scan Region
         </button>
       )}
 

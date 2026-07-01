@@ -67,10 +67,14 @@ export default function GridDashboard() {
 
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedLat = parseFloat(lat);
-    const parsedLng = parseFloat(lng);
-    if (!isNaN(parsedLat) && !isNaN(parsedLng)) {
-      setTargetLocation([parsedLat, parsedLng]);
+    if (targetLocation) {
+      setTargetLocation(null);
+    } else {
+      const parsedLat = parseFloat(lat);
+      const parsedLng = parseFloat(lng);
+      if (!isNaN(parsedLat) && !isNaN(parsedLng)) {
+        setTargetLocation([parsedLat, parsedLng]);
+      }
     }
   };
 
@@ -134,8 +138,21 @@ export default function GridDashboard() {
                   />
                 </div>
               </div>
-              <button type="submit" style={{ background: 'var(--brand-blue)', color: 'white', border: 'none', padding: '10px', borderRadius: '4px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', marginTop: '4px' }}>
-                Go to Coordinates
+              <button 
+                type="submit" 
+                style={{ 
+                  background: targetLocation ? 'rgba(239, 68, 68, 0.1)' : 'var(--brand-blue)', 
+                  color: targetLocation ? 'var(--red)' : 'white', 
+                  border: targetLocation ? '1px solid rgba(239, 68, 68, 0.3)' : 'none', 
+                  padding: '10px', 
+                  borderRadius: '4px', 
+                  fontSize: '12px', 
+                  fontWeight: 600, 
+                  cursor: 'pointer', 
+                  marginTop: '4px' 
+                }}
+              >
+                {targetLocation ? 'Remove Coordinates' : 'Go to Coordinates'}
               </button>
             </form>
           </div>

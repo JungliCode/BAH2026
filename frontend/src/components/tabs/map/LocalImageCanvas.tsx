@@ -164,6 +164,7 @@ export default function LocalImageCanvas({ imageUrl, bounds, sessionId, gatekeep
         crs={L.CRS.Simple}
         bounds={bounds}
         style={{ width: '100%', height: '100%', background: '#fff' }}
+        className={simulationResult ? 'map-ablation-active' : ''}
         zoomControl={true}
         attributionControl={false}
       >
