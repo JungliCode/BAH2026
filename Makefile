@@ -127,7 +127,7 @@ pipeline:
 # ── Development ───────────────────────────────────────────────────────────────
 .PHONY: dev-api
 dev-api:
-	.venv/bin/uvicorn src.api.main:app --host 0.0.0.0 --port 8001 --reload
+	.venv/bin/uvicorn src.api.main:app --host 0.0.0.0 --port 8001 --reload --reload-exclude "data/*" --reload-exclude "logs/*"
 
 .PHONY: dev-frontend
 dev-frontend:

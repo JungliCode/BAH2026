@@ -24,14 +24,9 @@ RUN mkdir -p src && touch src/__init__.py
 # Install all runtime dependencies into a prefix we can copy wholesale
 RUN pip install --upgrade pip && \
     pip install --no-cache-dir hatchling && \
-    # Install PyTorch CPU separately (needs its own index URL)
     pip install --no-cache-dir \
         "torch>=2.1.0" \
         "torchvision>=0.16.0" \
-        --index-url https://download.pytorch.org/whl/cpu \
-        --prefix=/install && \
-    # Install all other dependencies from PyPI
-    pip install --no-cache-dir \
         "pydantic>=2.5.0" \
         "pydantic-settings>=2.1.0" \
         "python-dotenv>=1.0.0" \
@@ -65,6 +60,8 @@ RUN pip install --upgrade pip && \
         "orjson>=3.9.0" \
         "click>=8.1.0" \
         "rich>=13.7.0" \
+        --index-url https://download.pytorch.org/whl/cpu \
+        --extra-index-url https://pypi.org/simple \
         --prefix=/install
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
