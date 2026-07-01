@@ -86,9 +86,12 @@ def trace_skeleton(
                 line = LineString(path)
                 simplified = line.simplify(2.0, preserve_topology=True)
                 
-                # Basic small artifact pruning: skip very short artifacts
+                # OPTIMAL PRUNING: Only drop short artifacts if they are dead-ends (degree == 1)
                 if simplified.length < 5.0:
-                    continue
+                    start_node = path[0]
+                    end_node = path[-1]
+                    if g.degree[start_node] == 1 or g.degree[end_node] == 1:
+                        continue
                     
                 coords = [px_to_lonlat(px, py) for px, py in simplified.coords]
                 lines.append(coords)

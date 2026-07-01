@@ -214,7 +214,10 @@ async def extract_roads(
         try:
             # Use undirected graph for faster edge betweenness calculation
             U = nx.Graph(G)
-            edge_centrality = nx.edge_betweenness_centrality(U, weight="weight")
+            
+            # Approximate for large graphs to save time
+            k = min(U.number_of_nodes(), 100)
+            edge_centrality = nx.edge_betweenness_centrality(U, k=k, weight="weight")
             # Normalize edge centrality to a 0-500 scale for the frontend colors
             if edge_centrality:
                 max_cent = max(edge_centrality.values()) or 1

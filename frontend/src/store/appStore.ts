@@ -170,7 +170,7 @@ export const useAppStore = create<AppStore>()(
       setWsConnected: (v) => set({ wsConnected: v }),
 
       // ── Map ──────────────────────────────────────────────────────────────
-      targetLocation: null,
+      targetLocation: [12.9716, 77.5946],
       setTargetLocation: (loc) => set({ targetLocation: loc }),
       
       ablationMode: false,

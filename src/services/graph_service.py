@@ -250,10 +250,24 @@ class GraphService:
                     geom_wkt = edge_attrs.get("geometry", "")
                     if geom_wkt and geom_wkt.startswith("LINESTRING"):
                         inner = geom_wkt[len("LINESTRING ("):-1]
+                        segment_coords = []
                         for pair in inner.split(","):
                             parts = pair.strip().split()
                             if len(parts) >= 2:
-                                coords.append([float(parts[1]), float(parts[0])])
+                                segment_coords.append([float(parts[1]), float(parts[0])])
+                        
+                        if segment_coords:
+                            u_node = G.nodes[u]
+                            u_lat = u_node.get("y", u_node.get("lat", 0))
+                            u_lon = u_node.get("x", u_node.get("lon", 0))
+                            
+                            dist_to_start = (segment_coords[0][0] - u_lat)**2 + (segment_coords[0][1] - u_lon)**2
+                            dist_to_end = (segment_coords[-1][0] - u_lat)**2 + (segment_coords[-1][1] - u_lon)**2
+                            
+                            if dist_to_end < dist_to_start:
+                                segment_coords.reverse()
+                                
+                            coords.extend(segment_coords)
                         continue
                 d = G.nodes[path[i]]
                 coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])

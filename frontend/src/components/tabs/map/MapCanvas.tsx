@@ -1,11 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, Popup, LayersControl, LayerGroup, GeoJSON, useMapEvents, useMap, ZoomControl, CircleMarker, Circle, Polyline } from 'react-leaflet';
+import { MapContainer, TileLayer, Popup, LayersControl, LayerGroup, GeoJSON, useMapEvents, useMap, ZoomControl, CircleMarker, Circle, Polyline, Marker } from 'react-leaflet';
+import L from 'leaflet';
 import { useAppStore } from '@/store/appStore';
 import { useRealtimeExtraction, useShortestPath } from '@/api/graph.api';
 import { useSimulateNode, useGatekeeperNodes } from '@/api/analysis.api';
 import { api } from '@/api/client';
 import 'leaflet/dist/leaflet.css';
 import '@/components/shared/shared.css';
+
+const pinSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ef4444" width="36px" height="36px" style="position: absolute; z-index: 2; transform: translate(-18px, -36px); filter: drop-shadow(0px 4px 4px rgba(0,0,0,0.6));"><path d="M12 0C7.58 0 4 3.58 4 8c0 5.25 8 16 8 16s8-10.75 8-16c0-4.42-3.58-8-8-8zm0 11.5c-1.93 0-3.5-1.57-3.5-3.5S10.07 4.5 12 4.5s3.5 1.57 3.5 3.5-1.57 3.5-3.5 3.5z"/></svg>`;
+const dotHtml = `<div style="position: absolute; z-index: 1; top: -6px; left: -6px; width: 12px; height: 12px; background: #ef4444; border: 2px solid white; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.5);"></div>`;
+
+const pinIconNormal = new L.DivIcon({
+  className: 'custom-pin',
+  html: `<div style="position: relative;">${dotHtml}${pinSvg}</div>`,
+  iconSize: [0, 0],
+  iconAnchor: [0, 0],
+});
+
+const pinIconDragging = new L.DivIcon({
+  className: 'custom-pin',
+  html: `<div style="position: relative; top: -10px;">${pinSvg}</div>`,
+  iconSize: [0, 0],
+  iconAnchor: [0, 0],
+});
 
 function MapEventHandler({ setCurrentViewBbox }: { setCurrentViewBbox: (bbox: string) => void }) {
   const map = useMap();
@@ -70,6 +88,49 @@ function MapEventHandler({ setCurrentViewBbox }: { setCurrentViewBbox: (bbox: st
     }
   });
   return null;
+}
+
+function DraggableTargetPin() {
+  const targetLocation = useAppStore(s => s.targetLocation);
+  const setTargetLocation = useAppStore(s => s.setTargetLocation);
+  const [isDragging, setIsDragging] = useState(false);
+  const [position, setPosition] = useState<[number, number] | null>(targetLocation as [number, number] | null);
+  const markerRef = React.useRef<any>(null);
+
+  useEffect(() => {
+    if (!isDragging && targetLocation) {
+      setPosition(targetLocation as [number, number]);
+    }
+  }, [targetLocation, isDragging]);
+
+  if (!position) return null;
+
+  return (
+    <Marker 
+      ref={markerRef}
+      position={position} 
+      icon={isDragging ? pinIconDragging : pinIconNormal}
+      draggable={true}
+      eventHandlers={{
+        dblclick: () => {
+          setTargetLocation(null);
+        },
+        dragstart: () => setIsDragging(true),
+        drag: (e) => {
+          const marker = e.target;
+          const pos = marker.getLatLng();
+          setTargetLocation([pos.lat, pos.lng]);
+        },
+        dragend: (e) => {
+          setIsDragging(false);
+          const marker = e.target;
+          const pos = marker.getLatLng();
+          setTargetLocation([pos.lat, pos.lng]);
+          setPosition([pos.lat, pos.lng]);
+        }
+      }}
+    />
+  );
 }
 
 export default function MapCanvas() {
@@ -196,6 +257,9 @@ export default function MapCanvas() {
                        // When ablation is active, dim the heatmap so bypass routes pop out
                        return { color, weight: w > 200 ? 3 : 2, opacity: 0.25 };
                      }
+                     if (routingMode || shortestPath) {
+                       return { color, weight: w > 200 ? 3 : 2, opacity: 0.25 };
+                     }
                      return { color, weight: w > 200 ? 3 : 2, opacity: 0.8 };
                    }} 
                  />
@@ -293,7 +357,7 @@ export default function MapCanvas() {
             <LayerGroup>
               <Polyline 
                 positions={shortestPath.path_coords}
-                pathOptions={{ color: ablationNode ? 'var(--text-muted)' : '#0ea5e9', weight: ablationNode ? 2 : 4, dashArray: '5, 10' }}
+                pathOptions={{ color: ablationNode ? 'var(--text-muted)' : '#ef4444', weight: ablationNode ? 2 : 4, dashArray: '5, 10' }}
               />
             </LayerGroup>
           )}
@@ -305,6 +369,8 @@ export default function MapCanvas() {
               />
             </LayerGroup>
           )}
+
+          <DraggableTargetPin />
 
         </LayersControl>
       </MapContainer>

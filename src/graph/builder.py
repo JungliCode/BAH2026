@@ -30,7 +30,7 @@ from src.utils.logger import get_logger
 
 log = get_logger(__name__, component="graph_builder")
 
-SNAP_TOLERANCE_M: float = 15.0   # metres — snap endpoints within this distance
+SNAP_TOLERANCE_M: float = 2.0   # metres — snap endpoints within this distance
 
 
 class RoadGraphBuilder:
@@ -139,6 +139,10 @@ class RoadGraphBuilder:
             if u == v or length_m == 0:
                 continue
 
+            # Retrieve exact snapped coordinates to prevent visual gaps
+            u_lat, u_lon = self._node_registry[u]
+            v_lat, v_lon = self._node_registry[v]
+
             edge_attrs = {
                 "length_m": length_m,
                 "width_m": width_m,
@@ -146,7 +150,7 @@ class RoadGraphBuilder:
                 "osm_id": osm_id if osm_id is not None else "",
                 "flood_risk_score": 0.0,
                 "weight": length_m,
-                "geometry": LineString([coords[i], coords[i+1]]).wkt,
+                "geometry": LineString([(u_lon, u_lat), (v_lon, v_lat)]).wkt,
             }
 
             G.add_edge(u, v, **edge_attrs)
@@ -163,7 +167,14 @@ class RoadGraphBuilder:
         node_id = f"{lat:.6f},{lon:.6f}"
 
         # Check if any existing node is within snap tolerance
+        lat_tol = self.snap_tolerance_m / 111000.0
+        lon_tol = self.snap_tolerance_m / 110000.0  # approximate, safe for coarse filtering
+
         for existing_id, (elat, elon) in self._node_registry.items():
+            # Fast coarse filter to avoid expensive haversine calls
+            if abs(lat - elat) > lat_tol or abs(lon - elon) > lon_tol:
+                continue
+
             if self.is_cartesian:
                 dist = ((lat - elat) ** 2 + (lon - elon) ** 2) ** 0.5
             else:

@@ -53,8 +53,17 @@ export default function GridDashboard() {
   const routingOrigin = useAppStore(s => s.routingOrigin);
   const routingDest = useAppStore(s => s.routingDest);
   const routingMode = useAppStore(s => s.routingMode);
+  const targetLocation = useAppStore(s => s.targetLocation);
+  
   const [lat, setLat] = React.useState('12.9716');
   const [lng, setLng] = React.useState('77.5946');
+
+  useEffect(() => {
+    if (targetLocation) {
+      setLat(targetLocation[0].toFixed(5));
+      setLng(targetLocation[1].toFixed(5));
+    }
+  }, [targetLocation]);
 
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,9 +87,9 @@ export default function GridDashboard() {
             <button 
               onClick={() => setRoutingMode(!routingMode)}
               style={{ 
-                width: '100%', padding: '10px', background: routingMode ? 'var(--bg-void)' : 'rgba(14, 165, 233, 0.1)', 
-                color: routingMode ? 'var(--text-muted)' : 'var(--brand-blue)', 
-                border: routingMode ? '1px solid var(--border-panel)' : '1px solid rgba(14, 165, 233, 0.3)', 
+                width: '100%', padding: '10px', background: routingMode ? 'rgba(239, 68, 68, 0.1)' : 'rgba(14, 165, 233, 0.1)', 
+                color: routingMode ? 'var(--red)' : 'var(--brand-blue)', 
+                border: routingMode ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(14, 165, 233, 0.3)', 
                 borderRadius: '6px', fontWeight: 600, fontSize: '12px', cursor: 'pointer',
                 marginBottom: '12px'
               }}>
