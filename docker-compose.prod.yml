@@ -13,10 +13,8 @@ networks:
     driver: bridge
 
 volumes:
-  rr-data:
   rr-redis:
   rr-postgres:
-  rr-logs:
   rr-certbot:
   rr-certbot-www:
 
@@ -41,8 +39,8 @@ services:
       HF_HOME: /data/hf_cache
       CORS_ORIGINS: '["https://bah2026.sunhacks.in"]'
     volumes:
-      - rr-data:/data
-      - rr-logs:/logs
+      - /root/bah/data:/data
+      - /root/bah/logs:/logs
     expose:
       - "8000"
     depends_on:
@@ -83,8 +81,8 @@ services:
       TRANSFORMERS_CACHE: /data/hf_cache
       HF_HOME: /data/hf_cache
     volumes:
-      - rr-data:/data
-      - rr-logs:/logs
+      - /root/bah/data:/data
+      - /root/bah/logs:/logs
     depends_on:
       - redis
       - postgres
