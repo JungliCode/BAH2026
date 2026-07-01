@@ -109,6 +109,8 @@ jobs:
     environment: production
 
     steps:
+      - uses: actions/checkout@v4
+
       - name: Copy compose + nginx configs to VPS
         uses: appleboy/scp-action@v0.1.7
         with:
