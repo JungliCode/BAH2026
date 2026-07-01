@@ -1,0 +1,166 @@
+# docker-compose.prod.yml
+# ========================
+# Production-only compose file used on the VPS.
+# Images are pulled from GHCR (pre-built by GitHub Actions).
+# This file is SCP'd to /root/bah by CI/CD — do NOT build here.
+#
+# Usage:
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+
+networks:
+  rr-net:
+    driver: bridge
+
+volumes:
+  rr-data:
+  rr-redis:
+  rr-postgres:
+  rr-logs:
+  rr-certbot:
+  rr-certbot-www:
+
+services:
+
+  # ── FastAPI Backend ──────────────────────────────────────────────────────────
+  api:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-junglicode}/bah2026-api:latest
+    container_name: rr-api
+    restart: always
+    env_file: .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://rr:${POSTGRES_PASSWORD}@postgres:5432/road_resilience
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_ROOT: /data
+      CHECKPOINTS_DIR: /data/checkpoints
+      OUTPUTS_DIR: /data/outputs
+      TRANSFORMERS_CACHE: /data/hf_cache
+      HF_HOME: /data/hf_cache
+      CORS_ORIGINS: '["https://bah2026.sunhacks.in"]'
+    volumes:
+      - rr-data:/data
+      - rr-logs:/logs
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - rr-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # ── Celery Worker ─────────────────────────────────────────────────────────────
+  worker:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-junglicode}/bah2026-api:latest
+    container_name: rr-worker
+    restart: always
+    command:
+      - celery
+      - -A
+      - src.workers.celery_app
+      - worker
+      - --loglevel=info
+      - --concurrency=2
+      - -Q
+      - pipeline,analysis,default
+    env_file: .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://rr:${POSTGRES_PASSWORD}@postgres:5432/road_resilience
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_ROOT: /data
+      TRANSFORMERS_CACHE: /data/hf_cache
+      HF_HOME: /data/hf_cache
+    volumes:
+      - rr-data:/data
+      - rr-logs:/logs
+    depends_on:
+      - redis
+      - postgres
+    networks:
+      - rr-net
+
+  # ── React Frontend ────────────────────────────────────────────────────────────
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-junglicode}/bah2026-frontend:latest
+    container_name: rr-frontend
+    restart: always
+    expose:
+      - "80"
+    depends_on:
+      - api
+    networks:
+      - rr-net
+
+  # ── Redis ─────────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: rr-redis
+    restart: always
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+    volumes:
+      - rr-redis:/data
+    expose:
+      - "6379"
+    networks:
+      - rr-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── PostgreSQL + PostGIS ───────────────────────────────────────────────────────
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: rr-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: rr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: road_resilience
+    volumes:
+      - rr-postgres:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    networks:
+      - rr-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rr -d road_resilience"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Nginx Reverse Proxy ───────────────────────────────────────────────────────
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: rr-nginx
+    restart: always
+    volumes:
+      - /root/bah/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - /root/bah/deploy/nginx/frontend.conf:/etc/nginx/conf.d/frontend.conf:ro
+      - rr-certbot:/etc/letsencrypt:ro
+      - rr-certbot-www:/var/www/certbot:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - api
+      - frontend
+    networks:
+      - rr-net

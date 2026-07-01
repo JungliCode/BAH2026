@@ -1,9 +1,9 @@
 version: "3.9"
 
 # =============================================================================
-# road-resilience — Docker Compose Stack
-# Runs the full production stack on a single VPS.
-# Usage: docker compose up -d
+# road-resilience — Production Docker Compose
+# Domain: bah2026.sunhacks.in  |  VPS path: /root/bah
+# Usage:  docker compose up -d
 # =============================================================================
 
 networks:
@@ -11,14 +11,12 @@ networks:
     driver: bridge
 
 volumes:
-  rr-data:
-    driver: local
-  rr-redis:
-    driver: local
-  rr-postgres:
-    driver: local
-  rr-logs:
-    driver: local
+  rr-data:       # model checkpoints, outputs, hf_cache
+  rr-redis:      # redis AOF persistence
+  rr-postgres:   # PostgreSQL data
+  rr-logs:       # structured JSON logs
+  rr-certbot:    # Let's Encrypt certs (mounted into nginx)
+  rr-certbot-www: # ACME challenge webroot
 
 services:
 
@@ -27,25 +25,29 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile.api
+    image: rr-api:latest
     container_name: rr-api
     restart: unless-stopped
+    env_file: .env
     environment:
-      - APP_ENV=production
-      - DATABASE_URL=postgresql+asyncpg://rr:rr_password@postgres:5432/road_resilience
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/1
-      - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - DATA_ROOT=/data
-      - CHECKPOINTS_DIR=/data/checkpoints
-      - OUTPUTS_DIR=/data/outputs
-      - LOGS_DIR=/logs
-    env_file:
-      - .env
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://rr:${POSTGRES_PASSWORD:-rr_secret}@postgres:5432/road_resilience
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_ROOT: /data
+      CHECKPOINTS_DIR: /data/checkpoints
+      OUTPUTS_DIR: /data/outputs
+      HUGGINGFACE_CACHE_DIR: /data/hf_cache
+      TRANSFORMERS_CACHE: /data/hf_cache
+      HF_HOME: /data/hf_cache
+      LOGS_DIR: /logs
+      CORS_ORIGINS: '["https://bah2026.sunhacks.in"]'
     volumes:
       - rr-data:/data
       - rr-logs:/logs
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,63 +60,35 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 60s
 
-  # ── React Frontend ────────────────────────────────────────────────────────────
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: ../deploy/Dockerfile.frontend
-    container_name: rr-frontend
-    restart: unless-stopped
-    environment:
-      - VITE_API_URL=http://localhost:8000
-      - VITE_WS_URL=ws://localhost:8000
-    ports:
-      - "3000:80"
-    networks:
-      - rr-net
-    depends_on:
-      - api
-
-  # ── Streamlit Dashboard (ISRO demo fallback) ──────────────────────────────────
-  dashboard:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile.api
-    container_name: rr-dashboard
-    restart: unless-stopped
-    command: ["streamlit", "run", "src/dashboard/app.py",
-              "--server.port=8501", "--server.headless=true",
-              "--server.enableCORS=false"]
-    env_file:
-      - .env
-    environment:
-      - DATA_ROOT=/data
-      - OUTPUTS_DIR=/data/outputs
-    volumes:
-      - rr-data:/data
-    ports:
-      - "8501:8501"
-    networks:
-      - rr-net
-
-  # ── Celery Worker (background pipeline jobs) ──────────────────────────────────
+  # ── Celery Worker ─────────────────────────────────────────────────────────────
   worker:
     build:
       context: .
       dockerfile: deploy/Dockerfile.api
+    image: rr-api:latest          # reuse the same image
     container_name: rr-worker
     restart: unless-stopped
-    command: ["celery", "-A", "src.workers.celery_app", "worker",
-              "--loglevel=info", "--concurrency=2", "-Q", "pipeline,analysis,default"]
-    env_file:
-      - .env
+    command:
+      - celery
+      - -A
+      - src.workers.celery_app
+      - worker
+      - --loglevel=info
+      - --concurrency=2
+      - -Q
+      - pipeline,analysis,default
+    env_file: .env
     environment:
-      - DATABASE_URL=postgresql+asyncpg://rr:rr_password@postgres:5432/road_resilience
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/1
-      - DATA_ROOT=/data
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://rr:${POSTGRES_PASSWORD:-rr_secret}@postgres:5432/road_resilience
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      DATA_ROOT: /data
+      TRANSFORMERS_CACHE: /data/hf_cache
+      HF_HOME: /data/hf_cache
     volumes:
       - rr-data:/data
       - rr-logs:/logs
@@ -124,37 +98,21 @@ services:
     networks:
       - rr-net
 
-  # ── Celery Beat (scheduled jobs — e.g. nightly data refresh) ─────────────────
-  beat:
+  # ── React Frontend ────────────────────────────────────────────────────────────
+  frontend:
     build:
-      context: .
-      dockerfile: deploy/Dockerfile.api
-    container_name: rr-beat
+      context: ./frontend
+      dockerfile: ../deploy/Dockerfile.frontend
+      args:
+        VITE_API_URL: https://bah2026.sunhacks.in
+        VITE_WS_URL: wss://bah2026.sunhacks.in
+    image: rr-frontend:latest
+    container_name: rr-frontend
     restart: unless-stopped
-    command: ["celery", "-A", "src.workers.celery_app", "beat",
-              "--loglevel=info", "--scheduler=celery.beat:PersistentScheduler"]
-    env_file:
-      - .env
+    expose:
+      - "80"
     depends_on:
-      - redis
-    networks:
-      - rr-net
-
-  # ── Flower (Celery monitoring UI) ────────────────────────────────────────────
-  flower:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile.api
-    container_name: rr-flower
-    restart: unless-stopped
-    command: ["celery", "-A", "src.workers.celery_app", "flower",
-              "--port=5555"]
-    env_file:
-      - .env
-    ports:
-      - "5555:5555"
-    depends_on:
-      - redis
+      - api
     networks:
       - rr-net
 
@@ -163,11 +121,15 @@ services:
     image: redis:7-alpine
     container_name: rr-redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
     volumes:
       - rr-redis:/data
-    ports:
-      - "6379:6379"
+    expose:
+      - "6379"
     networks:
       - rr-net
     healthcheck:
@@ -176,20 +138,20 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── PostgreSQL ────────────────────────────────────────────────────────────────
+  # ── PostgreSQL + PostGIS ───────────────────────────────────────────────────────
   postgres:
     image: postgis/postgis:16-3.4-alpine
     container_name: rr-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: rr
-      POSTGRES_PASSWORD: rr_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rr_secret}
       POSTGRES_DB: road_resilience
     volumes:
       - rr-postgres:/var/lib/postgresql/data
-      - ./deploy/scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql
-    ports:
-      - "5432:5432"
+      - ./deploy/scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    expose:
+      - "5432"
     networks:
       - rr-net
     healthcheck:
@@ -198,14 +160,28 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── Nginx reverse proxy ───────────────────────────────────────────────────────
+  # ── Certbot (one-shot SSL provisioning) ───────────────────────────────────────
+  certbot:
+    image: certbot/certbot:latest
+    container_name: rr-certbot
+    volumes:
+      - rr-certbot:/etc/letsencrypt
+      - rr-certbot-www:/var/www/certbot
+    # Run manually: docker compose run --rm certbot certonly ...
+    # Auto-renew: handled by deploy/scripts/renew_ssl.sh via cron
+    entrypoint: /bin/sh -c "trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done"
+    networks:
+      - rr-net
+
+  # ── Nginx Reverse Proxy ───────────────────────────────────────────────────────
   nginx:
     image: nginx:1.25-alpine
     container_name: rr-nginx
     restart: unless-stopped
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./deploy/nginx/ssl:/etc/nginx/ssl:ro
+      - rr-certbot:/etc/letsencrypt:ro
+      - rr-certbot-www:/var/www/certbot:ro
     ports:
       - "80:80"
       - "443:443"
@@ -214,31 +190,8 @@ services:
       - frontend
     networks:
       - rr-net
-
-  # ── Prometheus ────────────────────────────────────────────────────────────────
-  prometheus:
-    image: prom/prometheus:v2.49.0
-    container_name: rr-prometheus
-    restart: unless-stopped
-    volumes:
-      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    ports:
-      - "9090:9090"
-    networks:
-      - rr-net
-
-  # ── Grafana ───────────────────────────────────────────────────────────────────
-  grafana:
-    image: grafana/grafana:10.3.0
-    container_name: rr-grafana
-    restart: unless-stopped
-    environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
-    volumes:
-      - ./deploy/grafana:/etc/grafana/provisioning
-    ports:
-      - "3001:3000"
-    depends_on:
-      - prometheus
-    networks:
-      - rr-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

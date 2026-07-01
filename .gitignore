@@ -81,3 +81,4 @@ celerybeat.pid
 lightning_logs/
 *.pth
 *.zip
+.env.production

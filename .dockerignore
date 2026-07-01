@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Dev tools
+.git/
+.gitignore
+.pre-commit-config.yaml
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+
+# Data & model artefacts (mounted as volumes in prod)
+data/
+checkpoints/
+hf_cache/
+outputs/
+logs/
+lightning_logs/
+cache/
+*.db
+uvicorn.log
+nohup.out
+
+# Docs & non-essential
+docs/
+notebooks/
+tests/
+architecture/
+*.md
+*.pdf
+*.pptx
+*.png
+*.jpg
+Makefile
+LICENSE
+
+# Node
+frontend/node_modules/
+frontend/.vite/
+frontend/dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -1,54 +1,111 @@
 # deploy/Dockerfile.api
-# =======================
-# Multi-stage Docker build for the FastAPI backend + Celery workers.
+# ======================
+# Multi-stage build: builder installs deps → lean runtime image.
+# CPU-only (VPS). GPU variant: change base to nvidia/cuda:12.1.0-runtime-ubuntu22.04
 
 # ── Stage 1: Builder ──────────────────────────────────────────────────────────
 FROM python:3.11-slim-bookworm AS builder
 
 WORKDIR /build
 
-# System deps for GDAL, rasterio, OpenCV
+# System deps needed to compile GDAL wheels and C extensions
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gdal-bin libgdal-dev gcc g++ libffi-dev \
+    gdal-bin libgdal-dev \
+    gcc g++ \
+    libffi-dev \
+    libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# Copy only the dependency manifest first (layer cache-friendly)
 COPY pyproject.toml ./
+# Create a minimal stub so hatchling can find the package
+RUN mkdir -p src && touch src/__init__.py
+
+# Install all runtime dependencies into a prefix we can copy wholesale
 RUN pip install --upgrade pip && \
     pip install --no-cache-dir hatchling && \
-    pip wheel --no-cache-dir --wheel-dir /wheels -e . 2>/dev/null || true
+    pip install --no-cache-dir \
+        "pydantic>=2.5.0" \
+        "pydantic-settings>=2.1.0" \
+        "python-dotenv>=1.0.0" \
+        "shapely>=2.0.0" \
+        "pyproj>=3.6.0" \
+        "requests>=2.31.0" \
+        "tqdm>=4.66.0" \
+        "torch>=2.1.0" --index-url https://download.pytorch.org/whl/cpu \
+        "torchvision>=0.16.0" --index-url https://download.pytorch.org/whl/cpu \
+        "transformers>=4.37.0" \
+        "segmentation-models-pytorch>=0.3.3" \
+        "albumentations>=1.3.0" \
+        "Pillow>=10.0.0" \
+        "opencv-python-headless>=4.8.0" \
+        "numpy>=1.26.0" \
+        "scipy>=1.11.0" \
+        "networkx>=3.2.0" \
+        "scikit-image>=0.22.0" \
+        "osmnx>=1.9.0" \
+        "fastapi>=0.109.0" \
+        "uvicorn[standard]>=0.27.0" \
+        "gunicorn>=21.2.0" \
+        "websockets>=12.0" \
+        "httpx>=0.26.0" \
+        "python-multipart>=0.0.6" \
+        "celery[redis]>=5.3.0" \
+        "redis>=5.0.0" \
+        "aiofiles>=23.2.0" \
+        "sqlalchemy[asyncio]>=2.0.0" \
+        "aiosqlite>=0.19.0" \
+        "structlog>=24.1.0" \
+        "prometheus-client>=0.19.0" \
+        "orjson>=3.9.0" \
+        "click>=8.1.0" \
+        "rich>=13.7.0" \
+    --prefix=/install
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 FROM python:3.11-slim-bookworm AS runtime
 
 WORKDIR /app
 
-# Runtime system deps
+# Only runtime system libraries
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gdal-bin libgdal-dev curl \
+    gdal-bin libgdal-dev \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy wheels and install
-COPY --from=builder /wheels /wheels
-COPY pyproject.toml ./
-RUN pip install --no-cache-dir /wheels/*.whl 2>/dev/null || \
-    pip install --no-cache-dir -e ".[dev]" --no-build-isolation
+# Copy installed packages from builder
+COPY --from=builder /install /usr/local
 
-# Copy source
+# Copy application source
 COPY src/ ./src/
 COPY scripts/ ./scripts/
+COPY pyproject.toml ./
 
-# Create required directories
-RUN mkdir -p /data/road-resilience /logs /data/road-resilience/checkpoints \
-             /data/road-resilience/outputs /data/road-resilience/logs
+# Data / log directories (overridden by Docker volumes in compose)
+RUN mkdir -p /data/checkpoints /data/outputs /data/hf_cache /logs
 
-# Non-root user
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app /data /logs
+# Run as non-root
+RUN useradd -m -u 1000 appuser && \
+    chown -R appuser:appuser /app /data /logs
 USER appuser
 
 ENV PYTHONPATH=/app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# Point HuggingFace cache to persistent volume
+ENV TRANSFORMERS_CACHE=/data/hf_cache
+ENV HF_HOME=/data/hf_cache
 
 EXPOSE 8000
 
-CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+CMD ["gunicorn", "src.api.main:app", \
+     "--worker-class", "uvicorn.workers.UvicornWorker", \
+     "--workers", "2", \
+     "--bind", "0.0.0.0:8000", \
+     "--timeout", "120", \
+     "--keepalive", "5", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-"]
