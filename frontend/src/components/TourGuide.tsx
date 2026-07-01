@@ -7,7 +7,7 @@ export default function TourGuide() {
     let driverObj: any = null;
 
     const timer = setTimeout(() => {
-      if (sessionStorage.getItem('global-tour-seen')) return;
+      if (localStorage.getItem('global-tour-seen')) return;
 
       driverObj = driver({
         showProgress: true,
@@ -93,7 +93,7 @@ export default function TourGuide() {
           }
         ],
         onDestroyed: () => {
-          sessionStorage.setItem('global-tour-seen', 'true');
+          localStorage.setItem('global-tour-seen', 'true');
         }
       });
 

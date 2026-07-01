@@ -8,7 +8,7 @@ export default function LocalTourGuide() {
 
     const timer = setTimeout(() => {
       // Check if user has already seen the local tour in this session (optional, but good UX)
-      if (sessionStorage.getItem('local-tour-seen')) return;
+      if (localStorage.getItem('local-tour-seen')) return;
 
       driverObj = driver({
         showProgress: true,
@@ -54,7 +54,7 @@ export default function LocalTourGuide() {
           }
         ],
         onDestroyed: () => {
-          sessionStorage.setItem('local-tour-seen', 'true');
+          localStorage.setItem('local-tour-seen', 'true');
         },
       });
 
