@@ -8,11 +8,11 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 
 # Copy package manifest first (cache-friendly)
-COPY package.json package-lock.json* ./
+COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --prefer-offline
 
 # Copy source and build
-COPY . ./
+COPY frontend/ ./
 # Pass production API URL as build arg → Vite bakes it into the bundle
 ARG VITE_API_URL=https://bah2026.sunhacks.in
 ARG VITE_WS_URL=wss://bah2026.sunhacks.in
