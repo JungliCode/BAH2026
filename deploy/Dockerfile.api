@@ -21,7 +21,7 @@ COPY pyproject.toml ./
 # Create a minimal stub so hatchling can find the package
 RUN mkdir -p src && touch src/__init__.py
 
-# Install all runtime dependencies into a prefix we can copy wholesale
+# Cache bust 1
 RUN pip install --upgrade pip && \
     pip install --no-cache-dir hatchling && \
     pip install --no-cache-dir \
@@ -61,6 +61,7 @@ RUN pip install --upgrade pip && \
         "click>=8.1.0" \
         "rich>=13.7.0" \
         "packaging" \
+        "rasterio>=1.3.0" \
         --index-url https://download.pytorch.org/whl/cpu \
         --extra-index-url https://pypi.org/simple \
         --prefix=/install
