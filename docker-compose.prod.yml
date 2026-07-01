@@ -41,8 +41,8 @@ services:
     volumes:
       - /root/bah/data:/data
       - /root/bah/logs:/logs
-    expose:
-      - "8000"
+    ports:
+      - "127.0.0.1:8001:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,8 +94,8 @@ services:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-junglicode}/bah2026-frontend:latest
     container_name: rr-frontend
     restart: always
-    expose:
-      - "80"
+    ports:
+      - "127.0.0.1:3001:80"
     depends_on:
       - api
     networks:
@@ -144,21 +144,4 @@ services:
       timeout: 5s
       retries: 5
 
-  # ── Nginx Reverse Proxy ───────────────────────────────────────────────────────
-  nginx:
-    image: nginx:1.25-alpine
-    container_name: rr-nginx
-    restart: always
-    volumes:
-      - /root/bah/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - /root/bah/deploy/nginx/frontend.conf:/etc/nginx/conf.d/frontend.conf:ro
-      - rr-certbot:/etc/letsencrypt:ro
-      - rr-certbot-www:/var/www/certbot:ro
-    ports:
-      - "80:80"
-      - "443:443"
-    depends_on:
-      - api
-      - frontend
-    networks:
-      - rr-net
+
