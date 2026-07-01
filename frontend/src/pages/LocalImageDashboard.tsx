@@ -54,10 +54,7 @@ export default function LocalImageDashboard({ onImageDataChange, selectedView, o
     }
   }, [logs]);
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const processFile = async (file: File) => {
     const objectUrl = URL.createObjectURL(file);
 
     // Get image dimensions to set bounds
@@ -93,6 +90,23 @@ export default function LocalImageDashboard({ onImageDataChange, selectedView, o
     }
   };
 
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) processFile(file);
+  };
+
+  const handleLoadDemo = async () => {
+    try {
+      setLogs(['Fetching demo image...']);
+      const res = await fetch('/demo_image.jpg');
+      const blob = await res.blob();
+      const file = new File([blob], "demo_image.jpg", { type: "image/jpeg" });
+      processFile(file);
+    } catch (err: any) {
+      setLogs(prev => [...prev, `ERROR loading demo: ${err.message}`]);
+    }
+  };
+
   const handleAblateNode = (nodeId: string) => {
     if (isSimulating) return;
     setIsSimulating(true);
@@ -123,6 +137,18 @@ export default function LocalImageDashboard({ onImageDataChange, selectedView, o
     setAblationMode(false);
     setAblationNode(null);
     setRoutingMode(false);
+  };
+
+  const handleClearImage = () => {
+    setUploadedImage(null);
+    setImageBounds(null);
+    setRoadMaskB64(null);
+    setSkeletonB64(null);
+    setLogs([]);
+    setGraphReady(false);
+    onViewChange('original');
+    handleReset();
+    setSessionId(`local_${Math.random().toString(36).substring(7)}`);
   };
 
   return (
@@ -233,16 +259,38 @@ export default function LocalImageDashboard({ onImageDataChange, selectedView, o
         {/* Center Map */}
         <div className="grid-center">
           <div id="tour-local-upload" className="widget-card map-widget">
-            <div className="widget-header">Local Image Analysis</div>
+            <div className="widget-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Local Image Analysis</span>
+              {uploadedImage && (
+                <button 
+                  onClick={handleClearImage}
+                  style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: 'var(--red)', padding: '4px 10px', borderRadius: '4px', cursor: 'pointer', fontSize: '10px', textTransform: 'uppercase', fontWeight: 600, transition: 'all 0.2s' }}
+                  onMouseOver={e => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)'; }}
+                  onMouseOut={e => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'; }}
+                >
+                  Clear Image
+                </button>
+              )}
+            </div>
             <div className="map-container-inner" style={{ display: 'flex', flexDirection: 'column', position: 'relative', flex: 1, background: 'var(--bg-void)', alignItems: 'center', justifyContent: 'center' }}>
 
               {!uploadedImage ? (
-                <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '2px dashed var(--border-panel)', borderRadius: '12px', padding: '48px', cursor: 'pointer', color: 'var(--text-muted)' }}>
-                  <UploadCloud size={48} style={{ marginBottom: '16px', color: 'var(--brand-blue)' }} />
-                  <h3 style={{ margin: '0 0 8px 0', color: 'var(--text-primary)' }}>Upload Satellite Image</h3>
-                  <p style={{ margin: 0, fontSize: '12px' }}>Drag and drop or click to browse (JPG/PNG)</p>
-                  <input type="file" accept="image/png, image/jpeg" style={{ display: 'none' }} onChange={handleFileUpload} />
-                </label>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '2px dashed var(--border-panel)', borderRadius: '12px', padding: '48px', cursor: 'pointer', color: 'var(--text-muted)' }}>
+                    <UploadCloud size={48} style={{ marginBottom: '16px', color: 'var(--brand-blue)' }} />
+                    <h3 style={{ margin: '0 0 8px 0', color: 'var(--text-primary)' }}>Upload Satellite Image</h3>
+                    <p style={{ margin: 0, fontSize: '12px' }}>Drag and drop or click to browse (JPG/PNG)</p>
+                    <input type="file" accept="image/png, image/jpeg" style={{ display: 'none' }} onChange={handleFileUpload} />
+                  </label>
+                  <button 
+                    onClick={handleLoadDemo} 
+                    style={{ background: 'transparent', border: '1px solid var(--brand-blue)', color: 'var(--brand-blue)', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, fontSize: '12px', transition: 'background 0.2s' }}
+                    onMouseOver={e => e.currentTarget.style.background = 'rgba(14, 165, 233, 0.1)'}
+                    onMouseOut={e => e.currentTarget.style.background = 'transparent'}
+                  >
+                    Or Load Demo Image
+                  </button>
+                </div>
               ) : (
                 <div style={{ width: '100%', height: '100%', position: 'relative', overflow: 'hidden', background: '#fff' }}>
                   {imageBounds && (

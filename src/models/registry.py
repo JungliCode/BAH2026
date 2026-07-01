@@ -20,7 +20,15 @@ class ModelRegistry:
     def get_path(cls, logical_name: str) -> Path:
         if logical_name not in cls._REGISTRY:
             raise CheckpointNotFoundError(f"Logical name '{logical_name}' not in registry.")
-        return cls._REGISTRY[logical_name]
+        
+        path = cls._REGISTRY[logical_name]
+        
+        if not path.exists() and path.suffix == ".pth":
+            dir_path = path.with_suffix("")
+            if dir_path.exists() and dir_path.is_dir():
+                return dir_path
+                
+        return path
 
 def load_phase1_model():
     from src.models.loader import load_model
