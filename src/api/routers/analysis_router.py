@@ -76,11 +76,15 @@ async def get_evaluation_metrics(
         import networkx as nx
         import math
 
-        osm_graph = ox.graph_from_bbox(
-            bbox=(west, south, east, north),
-            network_type="drive", simplify=True
-        )
-
+        try:
+            osm_graph = ox.graph_from_bbox(
+                bbox=(west, south, east, north),
+                network_type="drive", simplify=True
+            )
+        except Exception:
+            # Fallback to empty graph if OSM finds no roads or overpass fails
+            osm_graph = nx.MultiDiGraph()
+            
         def get_latlon(node_id, data):
             lat = data.get("lat") or data.get("y")
             lon = data.get("lon") or data.get("x")
@@ -161,7 +165,13 @@ async def get_evaluation_metrics(
         raise HTTPException(500, "osmnx not installed. Run: pip install osmnx")
     except Exception as e:
         log.error("evaluation_failed", error=str(e), exc_info=True)
-        raise HTTPException(500, f"Evaluation failed: {str(e)}")
+        # Instead of 500, return 0s so the dashboard doesn't crash on empty/invalid regions
+        return {
+            "iou": 0, "dice": 0, "r_iou": 0,
+            "connectivity_ratio": 0, "topological_accuracy": 0,
+            "model_nodes": 0, "osm_nodes": 0,
+            "generalisation": "Unknown"
+        }
 
 
 

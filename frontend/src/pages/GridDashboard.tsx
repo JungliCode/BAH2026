@@ -55,8 +55,8 @@ export default function GridDashboard() {
   const routingMode = useAppStore(s => s.routingMode);
   const targetLocation = useAppStore(s => s.targetLocation);
   
-  const [lat, setLat] = React.useState('12.9716');
-  const [lng, setLng] = React.useState('77.5946');
+  const [lat, setLat] = React.useState('');
+  const [lng, setLng] = React.useState('');
 
   useEffect(() => {
     if (targetLocation) {

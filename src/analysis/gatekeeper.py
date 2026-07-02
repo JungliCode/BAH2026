@@ -62,6 +62,9 @@ class GatekeeperAnalyser:
         """
         Return top-N critical nodes as a list of dicts (API-serialisable).
         """
+        if self.G.number_of_nodes() == 0:
+            return []
+            
         log.info("ranking_critical_nodes", top_n=top_n)
 
         # Get or compute betweenness
