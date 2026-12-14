@@ -23,7 +23,9 @@ import osmnx as ox
 
 from src.config.constants import BENGALURU_PLACE_NAME, OSM_NETWORK_TYPE
 from src.config.paths import PATHS
+from src.config.settings import settings
 from src.utils.logger import get_logger
+from src.utils.overpass import configure_osmnx_for_mirror
 
 log = get_logger(__name__, component="osm_fetcher")
 
@@ -45,6 +47,8 @@ class OSMFetcher:
         self.out_dir.mkdir(parents=True, exist_ok=True)
 
         # Configure osmnx behaviour
+        if settings.overpass_urls:
+            configure_osmnx_for_mirror(settings.overpass_urls[0])
         ox.settings.log_console = False
         ox.settings.use_cache = True
         ox.settings.cache_folder = str(self.out_dir / ".oxcache")

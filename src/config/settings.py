@@ -104,6 +104,16 @@ class Settings(BaseSettings):
     # ── Streamlit ──────────────────────────────────────────────────────────────
     streamlit_port: int = 8501
 
+    # ── OSM / Overpass ─────────────────────────────────────────────────────────
+    overpass_urls: list[str] = [
+        "https://overpass.openstreetmap.fr/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass-api.de/api/interpreter",
+    ]
+    overpass_rate_limit: bool = False
+
     # ── Monitoring ─────────────────────────────────────────────────────────────
     sentry_dsn: str = ""
     prometheus_port: int = 9090
@@ -156,6 +166,7 @@ class Settings(BaseSettings):
             self.checkpoints_dir,
             self.outputs_dir,
             self.logs_dir,
+            self.hf_cache_dir,
         ]:
             path.mkdir(parents=True, exist_ok=True)
         return self

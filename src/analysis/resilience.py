@@ -76,7 +76,21 @@ class ResilienceAnalyser:
 
     def compute(self) -> ResilienceReport:
         """Compute and return the full ResilienceReport."""
-        log.info("computing_resilience", n_nodes=self.G.number_of_nodes())
+        n_nodes = self.G.number_of_nodes()
+        log.info("computing_resilience", n_nodes=n_nodes)
+
+        if n_nodes == 0:
+            return ResilienceReport(
+                fiedler_value=0.0,
+                giant_component_ratio=0.0,
+                connectivity_ratio=0.0,
+                n_components=0,
+                avg_clustering=0.0,
+                global_efficiency=0.0,
+                n_nodes=0,
+                n_edges=0,
+                alert="No road network loaded yet. Extract a region on the map or upload an image.",
+            )
 
         fiedler = self._fiedler_value()
         gcc_ratio = self._giant_component_ratio()
@@ -115,6 +129,9 @@ class ResilienceAnalyser:
         Compute the algebraic connectivity (second smallest Laplacian eigenvalue).
         Returns 0.0 for disconnected graphs.
         """
+        if self._undirected.number_of_nodes() < 2:
+            return 0.0
+
         if not nx.is_connected(self._undirected):
             log.warning("graph_disconnected_fiedler_zero")
             return 0.0

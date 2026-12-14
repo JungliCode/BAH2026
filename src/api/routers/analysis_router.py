@@ -74,16 +74,13 @@ async def get_evaluation_metrics(
     try:
         import osmnx as ox
         import networkx as nx
-        import math
+        from src.utils.overpass import fetch_osm_graph_bbox
 
-        try:
-            osm_graph = ox.graph_from_bbox(
-                bbox=(west, south, east, north),
-                network_type="drive", simplify=True
-            )
-        except Exception:
-            # Fallback to empty graph if OSM finds no roads or overpass fails
-            osm_graph = nx.MultiDiGraph()
+        osm_graph = fetch_osm_graph_bbox(
+            bbox=(west, south, east, north),
+            network_type="drive",
+            simplify=True,
+        )
             
         def get_latlon(node_id, data):
             lat = data.get("lat") or data.get("y")

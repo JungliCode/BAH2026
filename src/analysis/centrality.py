@@ -65,6 +65,9 @@ class CentralityAnalyser:
         """
         log.info("computing_centrality", metric=metric, n_nodes=self.G.number_of_nodes())
 
+        if self.G.number_of_nodes() == 0:
+            return {}
+
         if metric == "betweenness":
             k = sample_k
             if k is not None:

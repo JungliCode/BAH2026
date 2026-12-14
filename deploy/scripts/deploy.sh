@@ -43,7 +43,7 @@ ok "All services started"
 # ── 5. Health check ────────────────────────────────────────────────────────
 info "Waiting for API to be healthy..."
 for i in {1..20}; do
-  if curl -sf http://localhost/health &>/dev/null; then
+  if curl -sf http://127.0.0.1:8001/health &>/dev/null; then
     ok "API is healthy ✅"
     break
   fi

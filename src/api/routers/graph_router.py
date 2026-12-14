@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import ORJSONResponse
-import httpx
 import asyncio
 import random
 import math
@@ -30,6 +29,7 @@ from src.config.constants import MAX_GEOJSON_FEATURES_PER_RESPONSE
 from src.services.graph_service import GraphService
 from src.graph.builder import RoadGraphBuilder
 from src.utils.logger import get_logger
+from src.utils.overpass import fetch_overpass_json
 
 log = get_logger(__name__, component="graph_router")
 
@@ -112,14 +112,11 @@ async def extract_roads(
     out geom;
     """
     
-    try:
-        headers = {"User-Agent": "ISRO-Resilience-App/1.0 (Contact: demo@isro.gov.in)"}
-        async with httpx.AsyncClient(headers=headers) as client:
-            r = await client.get("https://overpass-api.de/api/interpreter", params={"data": query}, timeout=25)
-            r.raise_for_status()
-            data = r.json()
-    except Exception as exc:
-        log.error(f"Overpass API error: {exc}")
+    data = await fetch_overpass_json(query, timeout=25.0)
+    if data is None:
+        log.error("All Overpass API mirrors failed")
+        if gs.is_loaded and gs.graph.number_of_nodes() > 0:
+            return ORJSONResponse(content=gs.get_geojson(bbox=(w, s, e, n)))
         return ORJSONResponse(content={"type": "FeatureCollection", "features": []})
 
     features = []
