@@ -29,6 +29,7 @@ from src.api.schemas.graph_schemas import (
     SimulateNodeRequest,
     SimulationResponse,
 )
+from src.api.session_store import get_graph_service, store_local_session_graph
 from src.services.graph_service import GraphService
 from src.utils.logger import get_logger
 
@@ -42,8 +43,7 @@ router = APIRouter(prefix="/analysis", tags=["Analysis"])
 @router.get("/evaluation")
 async def get_evaluation_metrics(
     bbox: str = Query(..., description="west,south,east,north"),
-    session_id: str = Query("default"),
-    request: Request = None,
+    gs: GraphService = Depends(get_graph_service),
 ):
     """
     Compare extracted model graph against OSM ground truth for the given bbox.
@@ -56,15 +56,6 @@ async def get_evaluation_metrics(
         west, south, east, north = parts
     except ValueError:
         raise HTTPException(400, "bbox must be 'west,south,east,north' floats")
-
-    # Get the model-extracted graph
-    if session_id == "default":
-        gs = request.app.state.graph_service
-    else:
-        local_graphs = getattr(request.app.state, "local_graphs", {})
-        if session_id not in local_graphs:
-            raise HTTPException(404, "Session not found")
-        gs = local_graphs[session_id]
 
     try:
         model_graph = gs.graph
@@ -174,17 +165,6 @@ async def get_evaluation_metrics(
 
 
 
-def get_graph_service(request: Request, session_id: str = Query("default")) -> GraphService:
-    if session_id == "default":
-        return request.app.state.graph_service
-    else:
-        if not hasattr(request.app.state, "local_graphs"):
-            request.app.state.local_graphs = {}
-        if session_id not in request.app.state.local_graphs:
-            raise HTTPException(status_code=404, detail="Local session not found or expired. Please upload the image again.")
-        return request.app.state.local_graphs[session_id]
-
-
 # ── Local Image Analysis ──────────────────────────────────────────────────────
 
 @router.post("/analyze-local-image")
@@ -195,18 +175,17 @@ async def analyze_local_image(
 ):
     """
     Process an offline satellite image and create a cartesian-based road graph.
-    The resulting graph is stored in-memory, keyed by session_id.
+    The resulting graph is stored in-memory and shared across API workers, keyed by session_id.
     """
     if not file.filename:
         raise HTTPException(400, "No file provided")
 
-    # Save to temp file
     temp_dir = Path(tempfile.mkdtemp())
     img_path = temp_dir / file.filename
     try:
         with open(img_path, "wb") as f:
             f.write(await file.read())
-            
+
         from src.pipeline.orchestrator import PipelineOrchestrator
 
         if not hasattr(request.app.state, "local_pipeline_lock"):
@@ -224,23 +203,16 @@ async def analyze_local_image(
                 img_path,
                 metadata={"is_cartesian": True},
             )
-        
+
         if result.status != "success":
             raise HTTPException(500, f"Pipeline failed: {result.status}")
-            
+
         G = result.graph
         if not G:
             raise HTTPException(500, "Pipeline succeeded but returned no graph.")
 
-        # Ensure local_graphs dict exists
-        if not hasattr(request.app.state, "local_graphs"):
-            request.app.state.local_graphs = {}
-            
-        # Create a new GraphService instance for this session
-        from src.services.graph_service import GraphService
-        gs = GraphService()
-        gs.graph = G
-        request.app.state.local_graphs[session_id] = gs
+        # Store in both in-memory state and cross-worker session store
+        store_local_session_graph(request, session_id, G)
 
         # Encode road_mask and skeleton as base64 PNG for frontend display
         road_mask_b64 = None

@@ -25,6 +25,7 @@ from src.api.schemas.graph_schemas import (
     NodeDetailResponse,
     PathResponse,
 )
+from src.api.session_store import get_graph_service, save_session_graph
 from src.config.constants import MAX_GEOJSON_FEATURES_PER_RESPONSE
 from src.services.graph_service import GraphService
 from src.graph.builder import RoadGraphBuilder
@@ -34,16 +35,6 @@ from src.utils.overpass import fetch_overpass_json
 log = get_logger(__name__, component="graph_router")
 
 router = APIRouter(prefix="/graph", tags=["Graph"])
-
-
-def get_graph_service(request: Request, session_id: str = Query("default")) -> GraphService:
-    """FastAPI DI: pull the pre-loaded GraphService from app state."""
-    if session_id == "default":
-        return request.app.state.graph_service
-    else:
-        if not hasattr(request.app.state, "local_graphs") or session_id not in request.app.state.local_graphs:
-            raise HTTPException(404, "Local session not found or expired.")
-        return request.app.state.local_graphs[session_id]
 
 
 # ── Stats ─────────────────────────────────────────────────────────────────────
@@ -206,6 +197,10 @@ async def extract_roads(
                  components_after_healing=nx.number_weakly_connected_components(G),
                  gap_bridges_added=bridges_added)
         gs.graph = G
+        try:
+            gs._session_mtime = save_session_graph("default", G)
+        except Exception as exc:
+            log.warning("default_session_save_failed", error=str(exc))
 
         # Calculate actual edge betweenness centrality for the heatmap
         try:

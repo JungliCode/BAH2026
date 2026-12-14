@@ -25,6 +25,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Request
 from fastapi.responses import JSONResponse
 
 from src.analysis.simulator import NetworkSimulator
+from src.api.session_store import sync_default_graph_service
 from src.config.constants import WEBSOCKET_HEARTBEAT_INTERVAL
 from src.utils.logger import get_logger
 
@@ -77,7 +78,7 @@ async def websocket_alerts(ws: WebSocket) -> None:
     Clients connect here to receive live simulation results and alerts.
     """
     await manager.connect(ws)
-    graph_service = ws.app.state.graph_service
+    graph_service = sync_default_graph_service(ws.app.state.graph_service)
 
     # Send initial state on connect
     if graph_service.is_loaded:
@@ -109,6 +110,7 @@ async def _handle_message(
     graph_service: Any,
 ) -> None:
     """Dispatch incoming WebSocket messages to the appropriate handler."""
+    sync_default_graph_service(graph_service)
     msg_type = msg.get("type")
 
     if msg_type == "simulate_node":
