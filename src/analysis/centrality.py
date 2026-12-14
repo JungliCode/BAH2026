@@ -49,7 +49,7 @@ class CentralityAnalyser:
         self,
         metric: str = "betweenness",
         normalise: bool = True,
-        sample_k: int | None = 500,
+        sample_k: int | None = 300,
     ) -> dict[str, float]:
         """
         Compute centrality scores for all nodes.

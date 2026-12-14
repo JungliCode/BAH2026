@@ -91,7 +91,16 @@ def compute_fiedler_pair(
             fiedler_val = float(max(vals[idx[1]], 0.0))
             vec = vecs[:, idx[1]]
         else:
-            vals, vecs = eigsh(L, k=2, which="SM", tol=1e-4)
+            # Shift-invert around small negative sigma keeps (L - sigma*I) strictly SPD
+            # and converges ~500-1000x faster than unshifted ARPACK which="SM".
+            diag = L.diagonal()
+            pos_diag = diag[diag > 0]
+            scale = float(np.median(pos_diag)) if pos_diag.size > 0 else 1.0
+            sigma = -max(1e-6, min(1e-5, 1e-5 * scale))
+            try:
+                vals, vecs = eigsh(L, k=2, sigma=sigma, which="LM", tol=1e-4)
+            except Exception:
+                vals, vecs = eigsh(L, k=2, which="SM", tol=1e-4)
             idx = np.argsort(vals)
             fiedler_val = float(max(vals[idx[1]], 0.0))
             vec = vecs[:, idx[1]]

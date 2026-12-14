@@ -39,7 +39,7 @@ class NetworkOptimizer:
         self,
         budget_k: int = 5,
         min_dist_m: float = 40.0,
-        max_dist_m: float = 1500.0,
+        max_dist_m: float = 900.0,
     ) -> dict[str, Any]:
         """
         Greedily find up to `budget_k` candidate link additions maximizing λ₂
@@ -58,10 +58,11 @@ class NetworkOptimizer:
                 "bridge_reinforcements": [],
             }
 
-        fiedler_before, _ = compute_fiedler_pair(lcc, weight_attr="conductance")
+        fiedler_before, v2 = compute_fiedler_pair(lcc, weight_attr="conductance")
         coords_map, is_cartesian = self._node_coords(lcc)
         nodes = list(coords_map.keys())
-        if len(nodes) < 4:
+        n_coords = len(nodes)
+        if n_coords < 4:
             return {
                 "fiedler_before": fiedler_before,
                 "fiedler_after": fiedler_before,
@@ -77,45 +78,62 @@ class NetworkOptimizer:
             min_d, max_d = min_dist_m, max_dist_m
 
         tree = cKDTree(pts_m)
-        candidate_pairs = tree.query_pairs(r=max_d)
+        pairs = tree.query_pairs(r=max_d, output_type="ndarray")
 
-        filtered_pairs: list[tuple[int, int, float]] = []
-        for i, j in candidate_pairs:
-            u, v = nodes[i], nodes[j]
-            if lcc.has_edge(u, v):
-                continue
-            dist = float(np.linalg.norm(pts_m[i] - pts_m[j]))
-            if dist >= min_d:
-                filtered_pairs.append((i, j, dist))
+        idx_u = np.empty(0, dtype=np.int64)
+        idx_v = np.empty(0, dtype=np.int64)
+        dists = np.empty(0, dtype=np.float64)
+
+        if pairs.size > 0:
+            iu = pairs[:, 0].astype(np.int64, copy=False)
+            iv = pairs[:, 1].astype(np.int64, copy=False)
+            raw_dists = np.hypot(pts_m[iu, 0] - pts_m[iv, 0], pts_m[iu, 1] - pts_m[iv, 1])
+            keep = raw_dists >= min_d
+            iu, iv, raw_dists = iu[keep], iv[keep], raw_dists[keep]
+
+            if iu.size > 0:
+                node_to_idx = {node: idx for idx, node in enumerate(nodes)}
+                existing_keys = np.array(
+                    sorted({
+                        min(a, b) * n_coords + max(a, b)
+                        for u_e, v_e in lcc.edges()
+                        if u_e in node_to_idx and v_e in node_to_idx
+                        for a, b in ((node_to_idx[u_e], node_to_idx[v_e]),)
+                    }),
+                    dtype=np.int64,
+                )
+                if existing_keys.size > 0:
+                    pair_keys = iu * n_coords + iv
+                    non_edge = ~np.isin(pair_keys, existing_keys)
+                    iu, iv, raw_dists = iu[non_edge], iv[non_edge], raw_dists[non_edge]
+
+            idx_u, idx_v, dists = iu, iv, raw_dists
 
         recommended_links: list[dict[str, Any]] = []
         lcc_work = lcc.copy()
         cur_fiedler = fiedler_before
+        available = np.ones(dists.size, dtype=bool)
+        safe_dists = np.maximum(dists, 1.0)
 
-        for _ in range(min(budget_k, len(filtered_pairs))):
-            _, v2 = compute_fiedler_pair(lcc_work, weight_attr="conductance")
-            if not v2:
+        for _ in range(min(budget_k, int(dists.size))):
+            if not v2 or not np.any(available):
                 break
 
-            best_score = -1.0
-            best_pair: tuple[str, str, float] | None = None
-            for i, j, dist in filtered_pairs:
-                u, v = nodes[i], nodes[j]
-                if lcc_work.has_edge(u, v):
-                    continue
-                diff = v2.get(u, 0.0) - v2.get(v, 0.0)
-                score = (diff * diff) / max(dist, 1.0)
-                if score > best_score:
-                    best_score = score
-                    best_pair = (u, v, dist)
-
-            if best_pair is None or best_score <= 0:
+            v2_arr = np.array([v2.get(node, 0.0) for node in nodes], dtype=np.float64)
+            diff = v2_arr[idx_u] - v2_arr[idx_v]
+            scores = np.where(available, (diff * diff) / safe_dists, -1.0)
+            best_idx = int(np.argmax(scores))
+            best_score = float(scores[best_idx])
+            if best_score <= 0.0:
                 break
 
-            u, v, dist = best_pair
+            available[best_idx] = False
+            u = nodes[int(idx_u[best_idx])]
+            v = nodes[int(idx_v[best_idx])]
+            dist = float(dists[best_idx])
             cond = median_w / max(dist, 1.0)
             lcc_work.add_edge(u, v, weight=dist, conductance=cond)
-            new_fiedler, _ = compute_fiedler_pair(lcc_work, weight_attr="conductance")
+            new_fiedler, v2 = compute_fiedler_pair(lcc_work, weight_attr="conductance")
             gain = max(new_fiedler - cur_fiedler, 0.0)
 
             u_lat, u_lon = coords_map[u]
@@ -132,7 +150,11 @@ class NetworkOptimizer:
             })
             cur_fiedler = new_fiedler
 
-        bridges = list(nx.bridges(lcc))
+        bridges = sorted(
+            nx.bridges(lcc),
+            key=lambda e: float(lcc[e[0]][e[1]].get("weight", 0.0)),
+            reverse=True,
+        )
         bridge_reinforcements: list[dict[str, Any]] = []
         for u, v in bridges[: min(budget_k, len(bridges))]:
             if u not in coords_map or v not in coords_map:

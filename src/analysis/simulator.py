@@ -135,7 +135,7 @@ class NetworkSimulator:
         self,
         trigger_node: str,
         alpha: float = 0.35,
-        max_waves: int = 8,
+        max_waves: int = 6,
     ) -> CascadeResult:
         """
         Motter-Lai capacitated cascading failure model with BPR congestion penalty.
@@ -152,7 +152,7 @@ class NetworkSimulator:
 
         U, _ = build_conductance_graph(self.G)
         n_total = U.number_of_nodes()
-        sample_k = min(150, n_total) if n_total > 150 else None
+        sample_k = min(75, n_total) if n_total > 75 else None
 
         base_node_load = nx.betweenness_centrality(
             U, k=sample_k, weight="weight", normalized=True, seed=42
@@ -187,7 +187,7 @@ class NetworkSimulator:
             if U_sim.number_of_nodes() < 3 or U_sim.number_of_edges() == 0:
                 break
 
-            k_cur = min(150, U_sim.number_of_nodes()) if U_sim.number_of_nodes() > 150 else None
+            k_cur = min(75, U_sim.number_of_nodes()) if U_sim.number_of_nodes() > 75 else None
             cur_node_load = nx.betweenness_centrality(
                 U_sim, k=k_cur, weight="weight", normalized=True, seed=42
             )
@@ -264,12 +264,18 @@ class NetworkSimulator:
         step_size = max(1, max_remove // max(steps, 1))
         G_cur = self.G.copy()
 
+        if self._baseline is not None:
+            lcc_ratio_0 = self._baseline.giant_component_ratio
+        else:
+            largest_0 = max(nx.weakly_connected_components(self.G), key=len)
+            lcc_ratio_0 = len(largest_0) / n
+
         curve: list[dict] = [{
             "removed_fraction": 0.0,
             "removed_count": 0,
-            "lcc_ratio": self.baseline.giant_component_ratio,
+            "lcc_ratio": lcc_ratio_0,
         }]
-        lcc_sum = self.baseline.giant_component_ratio
+        lcc_sum = lcc_ratio_0
         removed_total = 0
 
         for start in range(0, max_remove, step_size):

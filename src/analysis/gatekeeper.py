@@ -85,7 +85,7 @@ class GatekeeperAnalyser:
         flood_risk = nx.get_node_attributes(self.G, "flood_risk_score")
 
         # Compute structural & spectral removal impact in O(V+E) + 1 LCC eigensolve
-        removal_impact_map, art_points = self._compute_removal_impacts()
+        removal_impact_map, art_points, lcc = self._compute_removal_impacts()
 
         node_ids = list(betweenness.keys())
         b_values = np.array(list(betweenness.values()), dtype=np.float64)
@@ -108,9 +108,6 @@ class GatekeeperAnalyser:
         min_distance_deg = 0.002  # ~200 meters for geo graphs
         is_cartesian = self._looks_cartesian()
         min_dist = 20.0 if is_cartesian else min_distance_deg
-
-        U_undir, _ = build_conductance_graph(self.G)
-        lcc = largest_connected_subgraph(U_undir)
 
         for idx in ranked_indices:
             node_id = node_ids[idx]
@@ -159,7 +156,7 @@ class GatekeeperAnalyser:
         )
         return results
 
-    def _compute_removal_impacts(self) -> tuple[dict[str, float], set[str]]:
+    def _compute_removal_impacts(self) -> tuple[dict[str, float], set[str], nx.Graph]:
         """
         Combine Tarjan articulation-point disconnection severity with spectral
         Fiedler-eigenvector gradient energy per node.
@@ -167,7 +164,7 @@ class GatekeeperAnalyser:
         U, _ = build_conductance_graph(self.G)
         n = U.number_of_nodes()
         if n < 2:
-            return {node: 0.0 for node in U.nodes()}, set()
+            return {node: 0.0 for node in U.nodes()}, set(), U
 
         art_points = set(nx.articulation_points(U))
 
@@ -198,7 +195,7 @@ class GatekeeperAnalyser:
             node: 0.5 * (art_scores[node] / max_art) + 0.5 * (spec_scores[node] / max_spec)
             for node in U.nodes()
         }
-        return combined, art_points
+        return combined, art_points, lcc
 
     def _looks_cartesian(self) -> bool:
         """Heuristic to distinguish pixel-space cartesian graphs from WGS84 lat/lon."""

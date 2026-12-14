@@ -43,7 +43,7 @@ router = APIRouter(prefix="/analysis", tags=["Analysis"])
 # ── OSM Evaluation Metrics ────────────────────────────────────────────────────
 
 @router.get("/evaluation")
-async def get_evaluation_metrics(
+def get_evaluation_metrics(
     bbox: str = Query(..., description="west,south,east,north"),
     gs: GraphService = Depends(get_graph_service),
 ):
@@ -191,7 +191,7 @@ async def analyze_local_image(
 # ── Resilience Report ─────────────────────────────────────────────────────────
 
 @router.get("/resilience", response_model=ResilienceResponse)
-async def get_resilience(
+def get_resilience(
     gs: GraphService = Depends(get_graph_service),
 ) -> ResilienceResponse:
     """Return the full resilience report for the current road graph."""
@@ -202,7 +202,7 @@ async def get_resilience(
 # ── Centrality ────────────────────────────────────────────────────────────────
 
 @router.get("/centrality")
-async def get_centrality(
+def get_centrality(
     metric: str = Query("betweenness", description="betweenness | closeness | eigenvector"),
     top_n: int = Query(100, le=500),
     gs: GraphService = Depends(get_graph_service),
@@ -221,7 +221,7 @@ async def get_centrality(
 # ── Gatekeeper (criticality ranking) ─────────────────────────────────────────
 
 @router.get("/gatekeeper", response_model=GatekeeperResponse)
-async def get_gatekeeper(
+def get_gatekeeper(
     top_n: int = Query(50, le=200),
     bbox: str | None = Query(None, description="west,south,east,north in WGS84"),
     gs: GraphService = Depends(get_graph_service),
@@ -246,7 +246,7 @@ async def get_gatekeeper(
 # ── Simulation — node removal ─────────────────────────────────────────────────
 
 @router.post("/simulate/node", response_model=SimulationResponse)
-async def simulate_node_removal(
+def simulate_node_removal(
     body: SimulateNodeRequest = Body(...),
     gs: GraphService = Depends(get_graph_service),
 ) -> SimulationResponse:
@@ -276,7 +276,7 @@ async def simulate_node_removal(
 # ── Simulation — edge closure ─────────────────────────────────────────────────
 
 @router.post("/simulate/edge", response_model=SimulationResponse)
-async def simulate_edge_closure(
+def simulate_edge_closure(
     body: SimulateEdgeRequest = Body(...),
     gs: GraphService = Depends(get_graph_service),
 ) -> SimulationResponse:
@@ -302,7 +302,7 @@ async def simulate_edge_closure(
 # ── Advanced: Cascading Failure, Percolation & Upgrade Recommender ───────────
 
 @router.post("/cascade", response_model=CascadeResponse)
-async def simulate_cascading_failure(
+def simulate_cascading_failure(
     body: CascadeRequest = Body(...),
     gs: GraphService = Depends(get_graph_service),
 ) -> CascadeResponse:
@@ -320,7 +320,7 @@ async def simulate_cascading_failure(
 
 
 @router.get("/percolation")
-async def get_percolation_curve(
+def get_percolation_curve(
     steps: int = Query(10, ge=3, le=30),
     strategy: str = Query("targeted", description="targeted | random"),
     gs: GraphService = Depends(get_graph_service),
@@ -336,7 +336,7 @@ async def get_percolation_curve(
 
 
 @router.get("/recommend-upgrades")
-async def recommend_network_upgrades(
+def recommend_network_upgrades(
     budget_k: int = Query(5, ge=1, le=20),
     gs: GraphService = Depends(get_graph_service),
 ) -> ORJSONResponse:

@@ -188,7 +188,7 @@ class ResilienceAnalyser:
 
     # ── Global Efficiency ─────────────────────────────────────────────────────
 
-    def _global_efficiency(self, sample_size: int = 300) -> float:
+    def _global_efficiency(self, sample_size: int = 150) -> float:
         """
         Approximate weighted Latora-Marchiori global efficiency by sampling sources:
             E(G) = 1 / (|S| * (N - 1)) * sum_{i in S, j != i} min(1, w_med / d_w(i, j))
