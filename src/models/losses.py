@@ -125,7 +125,8 @@ class OcclusionWeightedLoss(nn.Module):
 class CombinedLoss(nn.Module):
     """
     Default production loss = Dice×0.6 + BCE×0.4.
-    Swap to OcclusionWeightedLoss when weight maps are available.
+    Swap to OcclusionWeightedLoss or TopologyCombinedLoss when training with
+    occlusion maps or topology-preservation constraints.
     """
 
     def __init__(
@@ -143,3 +144,82 @@ class CombinedLoss(nn.Module):
         probs = torch.softmax(logits, dim=1)[:, 1]
         bce_loss = F.binary_cross_entropy(probs, targets.float())
         return self.dice_w * dice_loss + self.bce_w * bce_loss
+
+
+class SoftclDiceLoss(nn.Module):
+    """
+    Differentiable centerline-Dice (clDice) loss (Shit et al., CVPR 2021).
+    Preserves thin road topology and prevents 1-2 px disconnections by matching
+    differentiable morphological soft-skeletons of prediction and ground truth.
+    """
+
+    def __init__(self, iterations: int = 3, smooth: float = 1.0) -> None:
+        super().__init__()
+        self.iterations = iterations
+        self.smooth = smooth
+
+    @staticmethod
+    def _soft_erode(img: torch.Tensor) -> torch.Tensor:
+        p1 = -F.max_pool2d(-img, (3, 1), stride=1, padding=(1, 0))
+        p2 = -F.max_pool2d(-img, (1, 3), stride=1, padding=(0, 1))
+        return torch.min(p1, p2)
+
+    @staticmethod
+    def _soft_dilate(img: torch.Tensor) -> torch.Tensor:
+        return F.max_pool2d(img, (3, 3), stride=1, padding=1)
+
+    def _soft_open(self, img: torch.Tensor) -> torch.Tensor:
+        return self._soft_dilate(self._soft_erode(img))
+
+    def _soft_skel(self, img: torch.Tensor) -> torch.Tensor:
+        img1 = self._soft_open(img)
+        skel = F.relu(img - img1)
+        for _ in range(self.iterations):
+            img = self._soft_erode(img)
+            img1 = self._soft_open(img)
+            delta = F.relu(img - img1)
+            skel = skel + F.relu(delta - skel * delta)
+        return skel
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        probs = torch.softmax(logits, dim=1)[:, 1:2]   # (B, 1, H, W)
+        targets_f = targets.unsqueeze(1).float()
+
+        skel_pred = self._soft_skel(probs)
+        skel_true = self._soft_skel(targets_f)
+
+        tprec = ((skel_pred * targets_f).sum(dim=(1, 2, 3)) + self.smooth) / (
+            skel_pred.sum(dim=(1, 2, 3)) + self.smooth
+        )
+        tsens = ((skel_true * probs).sum(dim=(1, 2, 3)) + self.smooth) / (
+            skel_true.sum(dim=(1, 2, 3)) + self.smooth
+        )
+        cl_dice = (2.0 * tprec * tsens) / (tprec + tsens + 1e-8)
+        return 1.0 - cl_dice.mean()
+
+
+class TopologyCombinedLoss(nn.Module):
+    """Joint Dice + BCE + SoftclDice loss for topology-preserving road training."""
+
+    def __init__(
+        self,
+        dice_weight: float = 0.45,
+        bce_weight: float = 0.35,
+        cldice_weight: float = 0.20,
+        cldice_iters: int = 3,
+    ) -> None:
+        super().__init__()
+        self.dice = DiceLoss()
+        self.cldice = SoftclDiceLoss(iterations=cldice_iters)
+        self.dice_w = dice_weight
+        self.bce_w = bce_weight
+        self.cldice_w = cldice_weight
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        probs = torch.softmax(logits, dim=1)[:, 1]
+        bce = F.binary_cross_entropy(probs, targets.float())
+        return (
+            self.dice_w * self.dice(logits, targets)
+            + self.bce_w * bce
+            + self.cldice_w * self.cldice(logits, targets)
+        )

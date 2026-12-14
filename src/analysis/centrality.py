@@ -120,7 +120,7 @@ class CentralityAnalyser:
         )
 
     def _closeness(self, normalise: bool) -> dict[str, float]:
-        return nx.closeness_centrality(self._undirected, normalized=normalise)
+        return nx.closeness_centrality(self._undirected, wf_improved=normalise)
 
     def _eigenvector(self, normalise: bool) -> dict[str, float]:
         try:

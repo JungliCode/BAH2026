@@ -17,6 +17,8 @@ export interface GraphStats {
 
 export interface ResilienceReport {
   fiedler_value: number
+  lcc_fiedler_value?: number
+  articulation_points_count?: number
   giant_component_ratio: number
   connectivity_ratio: number
   n_components: number
@@ -60,6 +62,8 @@ export interface CriticalNode {
   eigenvector?: number
   flood_risk_score: number
   criticality_score: number
+  removal_impact?: number
+  is_articulation?: boolean
   rank: number
   name?: string        // landmark name if available
   degree?: number

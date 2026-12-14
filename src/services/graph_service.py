@@ -241,39 +241,7 @@ class GraphService:
                 G.remove_node(avoid_node)
             path = nx.shortest_path(G, origin, destination, weight=weight)
             length = nx.shortest_path_length(G, origin, destination, weight=weight)
-            coords: list[list[float]] = []
-            for i in range(len(path) - 1):
-                u, v = path[i], path[i + 1]
-                edge_data = G.get_edge_data(u, v)
-                if edge_data:
-                    edge_attrs = list(edge_data.values())[0]
-                    geom_wkt = edge_attrs.get("geometry", "")
-                    if geom_wkt and geom_wkt.startswith("LINESTRING"):
-                        inner = geom_wkt[len("LINESTRING ("):-1]
-                        segment_coords = []
-                        for pair in inner.split(","):
-                            parts = pair.strip().split()
-                            if len(parts) >= 2:
-                                segment_coords.append([float(parts[1]), float(parts[0])])
-                        
-                        if segment_coords:
-                            u_node = G.nodes[u]
-                            u_lat = u_node.get("y", u_node.get("lat", 0))
-                            u_lon = u_node.get("x", u_node.get("lon", 0))
-                            
-                            dist_to_start = (segment_coords[0][0] - u_lat)**2 + (segment_coords[0][1] - u_lon)**2
-                            dist_to_end = (segment_coords[-1][0] - u_lat)**2 + (segment_coords[-1][1] - u_lon)**2
-                            
-                            if dist_to_end < dist_to_start:
-                                segment_coords.reverse()
-                                
-                            coords.extend(segment_coords)
-                        continue
-                d = G.nodes[path[i]]
-                coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
-            if path:
-                d = G.nodes[path[-1]]
-                coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
+            coords = self._path_to_coords(G, path)
             return {
                 "origin": origin, "destination": destination,
                 "nodes": path, "path_coords": coords,
@@ -281,3 +249,104 @@ class GraphService:
             }
         except (nx.NetworkXNoPath, nx.NodeNotFound):
             return None
+
+    def get_alternative_paths(
+        self,
+        origin: str,
+        destination: str,
+        k: int = 3,
+        weight: str = "weight",
+        avoid_node: str | None = None,
+        risk_penalty: float = 2.0,
+    ) -> list[dict]:
+        """
+        Compute up to `k` alternative resilient routes using Yen's k-shortest
+        simple paths over a flood-risk-penalised undirected simple graph.
+        """
+        G = self.graph
+        if origin not in G or destination not in G:
+            return []
+
+        U = nx.Graph()
+        for n, d in G.nodes(data=True):
+            if avoid_node and n == avoid_node:
+                continue
+            U.add_node(n, **d)
+
+        for u, v, data in G.edges(data=True):
+            if u == v or (avoid_node and (u == avoid_node or v == avoid_node)):
+                continue
+            base_w = float(data.get(weight, data.get("length_m", 1.0)))
+            flood_r = float(data.get("flood_risk_score", 0.0))
+            eff_w = max(base_w, 1e-3) * (1.0 + risk_penalty * max(flood_r, 0.0))
+            if U.has_edge(u, v):
+                if eff_w < U[u][v]["eff_weight"]:
+                    U[u][v]["eff_weight"] = eff_w
+                    U[u][v]["flood_risk_score"] = flood_r
+            else:
+                U.add_edge(u, v, eff_weight=eff_w, flood_risk_score=flood_r)
+
+        if origin not in U or destination not in U:
+            return []
+
+        bridges = set(tuple(sorted(e)) for e in nx.bridges(U))
+        routes: list[dict] = []
+        try:
+            gen = nx.shortest_simple_paths(U, origin, destination, weight="eff_weight")
+            for idx, path in enumerate(gen, start=1):
+                if idx > k:
+                    break
+                total_len = sum(U[path[i]][path[i + 1]]["eff_weight"] for i in range(len(path) - 1))
+                risks = [U[path[i]][path[i + 1]]["flood_risk_score"] for i in range(len(path) - 1)]
+                uses_bridge = any(
+                    tuple(sorted((path[i], path[i + 1]))) in bridges
+                    for i in range(len(path) - 1)
+                )
+                routes.append({
+                    "rank": idx,
+                    "origin": origin,
+                    "destination": destination,
+                    "nodes": path,
+                    "path_coords": self._path_to_coords(G, path),
+                    "total_length_m": round(float(total_len), 2),
+                    "n_hops": len(path) - 1,
+                    "avg_flood_risk": round(float(sum(risks) / len(risks)) if risks else 0.0, 4),
+                    "max_flood_risk": round(float(max(risks)) if risks else 0.0, 4),
+                    "uses_bridge": uses_bridge,
+                })
+        except (nx.NetworkXNoPath, nx.NodeNotFound):
+            return []
+        return routes
+
+    @staticmethod
+    def _path_to_coords(G: nx.MultiDiGraph, path: list[str]) -> list[list[float]]:
+        coords: list[list[float]] = []
+        for i in range(len(path) - 1):
+            u, v = path[i], path[i + 1]
+            edge_data = G.get_edge_data(u, v)
+            if edge_data:
+                edge_attrs = list(edge_data.values())[0]
+                geom_wkt = edge_attrs.get("geometry", "")
+                if isinstance(geom_wkt, str) and geom_wkt.startswith("LINESTRING"):
+                    inner = geom_wkt[len("LINESTRING ("):-1]
+                    segment_coords = []
+                    for pair in inner.split(","):
+                        parts = pair.strip().split()
+                        if len(parts) >= 2:
+                            segment_coords.append([float(parts[1]), float(parts[0])])
+                    if segment_coords:
+                        u_node = G.nodes[u]
+                        u_lat = u_node.get("y", u_node.get("lat", 0))
+                        u_lon = u_node.get("x", u_node.get("lon", 0))
+                        dist_to_start = (segment_coords[0][0] - u_lat) ** 2 + (segment_coords[0][1] - u_lon) ** 2
+                        dist_to_end = (segment_coords[-1][0] - u_lat) ** 2 + (segment_coords[-1][1] - u_lon) ** 2
+                        if dist_to_end < dist_to_start:
+                            segment_coords.reverse()
+                        coords.extend(segment_coords)
+                        continue
+            d = G.nodes[path[i]]
+            coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
+        if path:
+            d = G.nodes[path[-1]]
+            coords.append([d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))])
+        return coords

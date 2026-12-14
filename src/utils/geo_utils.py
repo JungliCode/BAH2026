@@ -174,15 +174,24 @@ def make_feature_collection(features: list[dict]) -> dict:
 
 # ── Flood Risk ────────────────────────────────────────────────────────────────
 
-def compute_flood_risk_score(elevation_m: float, mean_elevation_m: float = 920.0) -> float:
+def compute_flood_risk_score(
+    elevation_m: float,
+    mean_elevation_m: float = 920.0,
+    slope_deg: float | None = None,
+    sink_depth_m: float = 0.0,
+) -> float:
     """
     Normalised flood risk score in [0, 1].
-    Roads below the city's mean elevation get higher risk scores.
-    Score = max(0, (mean - elev) / mean) clamped to [0, 1].
+    Combines elevation deficit below city datum with optional local terrain
+    flatness/sink depth (TWI proxy: flat low-lying sinks trap monsoon runoff).
     """
-    delta = mean_elevation_m - elevation_m
-    if delta <= 0:
-        return 0.0
-    # Sigmoid-like scaling — roads >50m below mean get score ~0.9+
-    score = 1.0 - math.exp(-delta / 30.0)
-    return float(np.clip(score, 0.0, 1.0))
+    delta = max(mean_elevation_m - elevation_m, 0.0)
+    elev_term = 1.0 - math.exp(-delta / 30.0) if delta > 0 else 0.0
+    if slope_deg is None and sink_depth_m <= 0.0:
+        return float(np.clip(elev_term, 0.0, 1.0))
+
+    # Flat terrain (< 2 deg slope) + local depression increases ponding risk
+    flatness = math.exp(-max(slope_deg or 0.0, 0.0) / 3.0)
+    sink_term = 1.0 - math.exp(-max(sink_depth_m, 0.0) / 5.0)
+    combined = 0.55 * elev_term + 0.25 * flatness + 0.20 * sink_term
+    return float(np.clip(combined, 0.0, 1.0))

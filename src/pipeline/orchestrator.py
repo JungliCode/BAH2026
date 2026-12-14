@@ -66,7 +66,11 @@ class PipelineOrchestrator:
             # 3. Postprocessing
             log.info("Running Postprocessing Service")
             t_stage = time.time()
-            post_result = self.postprocessing.run(mask, metadata=metadata)
+            post_meta = dict(metadata) if metadata else {}
+            prob_map = getattr(self.segmentation, "last_prob_map", None)
+            if prob_map is not None:
+                post_meta["prob_map"] = prob_map
+            post_result = self.postprocessing.run(mask, metadata=post_meta)
             result.postprocessing = post_result
             result.execution_metadata["time_postprocessing_s"] = round(time.time() - t_stage, 2)
             

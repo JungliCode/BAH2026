@@ -164,7 +164,11 @@ export default function GridDashboard() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>Fiedler Eigenvalue</span>
                 <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--brand-blue)' }}>
-                  {extractionStatus === 'success' ? (resilience?.fiedler_value.toFixed(4) || '---') : '---'}
+                  {extractionStatus === 'success'
+                    ? (resilience?.n_components && resilience.n_components > 1 && resilience.lcc_fiedler_value !== undefined
+                        ? `${resilience.fiedler_value.toFixed(4)} (LCC ${resilience.lcc_fiedler_value.toFixed(4)})`
+                        : (resilience?.fiedler_value.toFixed(4) || '---'))
+                    : '---'}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -198,13 +202,13 @@ export default function GridDashboard() {
             ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="Intersection / Union of road nodes vs OSM">IoU & Dice Score</span>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="Spatial 15m buffer IoU / Dice vs OSM">IoU & Dice Score</span>
                 <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-primary)' }}>
                   {evalMetrics ? `${evalMetrics.iou}% / ${evalMetrics.dice}%` : '---'}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="IoU with 15% buffer tolerance">Length-Complete (rIoU)</span>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="Relaxed 22.5m spatial buffer IoU vs OSM">Length-Complete (rIoU)</span>
                 <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--text-primary)' }}>
                   {evalMetrics ? `${evalMetrics.r_iou}%` : '---'}
                 </span>
@@ -216,7 +220,7 @@ export default function GridDashboard() {
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="Avg path length error vs OSM ground truth">Topological Accuracy</span>
+                <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }} title="Average Path Length Similarity (APLS) across matched O-D pairs vs OSM">Topological Accuracy (APLS)</span>
                 <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--green)' }}>
                   {evalMetrics ? `${evalMetrics.topological_accuracy}%` : '---'}
                 </span>

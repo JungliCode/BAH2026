@@ -58,6 +58,8 @@ class ResilienceResponse(BaseModel):
     n_edges: int
     alert: str | None = None
     is_healthy: bool = True
+    lcc_fiedler_value: float = 0.0
+    articulation_points_count: int = 0
 
 
 class CriticalNode(BaseModel):
@@ -69,6 +71,8 @@ class CriticalNode(BaseModel):
     flood_risk_score: float
     criticality_score: float   # composite ranking score
     rank: int
+    removal_impact: float = 0.0
+    is_articulation: bool = False
 
 
 class GatekeeperResponse(BaseModel):
@@ -100,3 +104,23 @@ class SimulationResponse(BaseModel):
     path_length_increase_pct: float
     disconnected_nodes: list[str]
     rerouting_paths: dict[str, list[list[float]]] = Field(default_factory=dict)
+
+
+class CascadeRequest(BaseModel):
+    node_id: str = Field(..., description="Trigger node ID")
+    alpha: float = Field(0.35, ge=0.0, le=5.0, description="Motter-Lai capacity tolerance factor")
+
+
+class CascadeResponse(BaseModel):
+    trigger_node: str
+    tolerance_alpha: float
+    waves: list[list[str]]
+    total_failed_nodes: int
+    cascade_failed_nodes: list[str]
+    fiedler_before: float
+    fiedler_after: float
+    lcc_ratio_before: float
+    lcc_ratio_after: float
+    efficiency_before: float
+    efficiency_after: float
+    congested_edges_count: int

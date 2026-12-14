@@ -17,7 +17,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import ORJSONResponse
 import asyncio
 import random
-import math
 import networkx as nx
 
 from src.api.schemas.graph_schemas import (
@@ -29,6 +28,7 @@ from src.api.session_store import get_graph_service, save_session_graph
 from src.config.constants import MAX_GEOJSON_FEATURES_PER_RESPONSE
 from src.services.graph_service import GraphService
 from src.graph.builder import RoadGraphBuilder
+from src.graph.healing import heal_graph_components
 from src.utils.logger import get_logger
 from src.utils.overpass import fetch_overpass_json
 
@@ -139,58 +139,10 @@ async def extract_roads(
         builder = RoadGraphBuilder()
         G = builder.build_from_features(features, source_name="viewport_extract")
 
-        # ── Gap-Tolerant Topological Healing ─────────────────────────────────
-        # Only bridge disconnected components whose nearest nodes are within
-        # MAX_BRIDGE_M metres of each other. This avoids creating phantom paths
-        # through buildings / walls. Components further apart are left separate.
-        MAX_BRIDGE_M = 5.0  # metres — only bridge genuine OSM precision gaps, NOT physical separations
-
-        def node_coords(n):
-            d = G.nodes[n]
-            return d.get("y", d.get("lat", 0)), d.get("x", d.get("lon", 0))
-
-        def haversine(la1, lo1, la2, lo2):
-            R = 6_371_000
-            f1, f2 = math.radians(la1), math.radians(la2)
-            df, dl = math.radians(la2-la1), math.radians(lo2-lo1)
-            a = math.sin(df/2)**2 + math.cos(f1)*math.cos(f2)*math.sin(dl/2)**2
-            return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
-
-        components = list(nx.weakly_connected_components(G))
-        log.info("graph_components_before_healing", count=len(components))
-        bridges_added = 0
-
-        if len(components) > 1:
-            # For each component, try to find its nearest neighbour component
-            # within the gap threshold and add one bridge edge between them.
-            merged = True
-            while merged and len(components) > 1:
-                merged = False
-                best = None  # (dist, u, v)
-                reps = [next(iter(c)) for c in components]
-                for i in range(len(reps)):
-                    for j in range(i + 1, len(reps)):
-                        la1, lo1 = node_coords(reps[i])
-                        la2, lo2 = node_coords(reps[j])
-                        d = haversine(la1, lo1, la2, lo2)
-                        if d <= MAX_BRIDGE_M and (best is None or d < best[0]):
-                            best = (d, reps[i], reps[j])
-
-                if best:
-                    dist, u, v = best
-                    la1, lo1 = node_coords(u)
-                    la2, lo2 = node_coords(v)
-                    bridge_attrs = {
-                        "length_m": dist, "weight": dist * 1.5,  # slight penalty for crossing a gap
-                        "highway": "path", "width_m": 3.0,
-                        "osm_id": "gap_bridge", "flood_risk_score": 0.5,
-                        "geometry": f"LINESTRING ({lo1} {la1}, {lo2} {la2})",
-                    }
-                    G.add_edge(u, v, **bridge_attrs)
-                    G.add_edge(v, u, **bridge_attrs)
-                    components = list(nx.weakly_connected_components(G))
-                    bridges_added += 1
-                    merged = True
+        # ── Gap-Tolerant Topological Healing (cKDTree + Kruskal) ───────────────
+        MAX_BRIDGE_M = 5.0
+        log.info("graph_components_before_healing", count=nx.number_weakly_connected_components(G))
+        bridges_added = heal_graph_components(G, max_bridge_m=MAX_BRIDGE_M)
 
         log.info("graph_service_updated_from_viewport",
                  nodes=G.number_of_nodes(), edges=G.number_of_edges(),
@@ -322,3 +274,30 @@ async def get_shortest_path(
             f"No path found between '{origin}' and '{destination}'",
         )
     return PathResponse(**result)
+
+
+@router.get("/paths")
+async def get_alternative_paths(
+    origin: str = Query(..., description="Origin node ID"),
+    destination: str = Query(..., description="Destination node ID"),
+    k: int = Query(3, ge=1, le=5),
+    weight: str = Query("weight"),
+    avoid_node: str | None = Query(None),
+    risk_penalty: float = Query(2.0, ge=0.0, le=10.0),
+    gs: GraphService = Depends(get_graph_service),
+) -> ORJSONResponse:
+    """Compute up to K alternative flood-risk-penalised resilient routes (Yen's algorithm)."""
+    routes = gs.get_alternative_paths(
+        origin=origin,
+        destination=destination,
+        k=k,
+        weight=weight,
+        avoid_node=avoid_node,
+        risk_penalty=risk_penalty,
+    )
+    if not routes:
+        raise HTTPException(
+            404,
+            f"No paths found between '{origin}' and '{destination}'",
+        )
+    return ORJSONResponse(content={"origin": origin, "destination": destination, "routes": routes})

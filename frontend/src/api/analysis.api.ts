@@ -48,6 +48,9 @@ export interface EvaluationMetrics {
   iou: number;
   dice: number;
   r_iou: number;
+  precision?: number;
+  recall?: number;
+  apls?: number;
   connectivity_ratio: number;
   topological_accuracy: number;
   model_nodes: number;

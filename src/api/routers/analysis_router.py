@@ -22,6 +22,8 @@ import base64
 from pathlib import Path
 
 from src.api.schemas.graph_schemas import (
+    CascadeRequest,
+    CascadeResponse,
     CentralityResponse,
     GatekeeperResponse,
     ResilienceResponse,
@@ -62,10 +64,9 @@ async def get_evaluation_metrics(
     except RuntimeError:
         raise HTTPException(400, "No graph loaded yet. Run extraction first.")
 
-    # Fetch OSM ground truth for the same bbox
+    # Fetch OSM ground truth for the same bbox and compute spatial + APLS metrics
     try:
-        import osmnx as ox
-        import networkx as nx
+        from src.analysis.evaluation import evaluate_graph_against_osm
         from src.utils.overpass import fetch_osm_graph_bbox
 
         osm_graph = fetch_osm_graph_bbox(
@@ -73,90 +74,19 @@ async def get_evaluation_metrics(
             network_type="drive",
             simplify=True,
         )
-            
-        def get_latlon(node_id, data):
-            lat = data.get("lat") or data.get("y")
-            lon = data.get("lon") or data.get("x")
-            if lat is None or lon is None:
-                try:
-                    parts = str(node_id).split(",")
-                    if len(parts) == 2:
-                        lat, lon = float(parts[0]), float(parts[1])
-                except Exception:
-                    pass
-            return lat, lon
-
-        def nodes_in_bbox(G, w, s, e, n):
-            count = 0
-            for node_id, data in G.nodes(data=True):
-                lat, lon = get_latlon(node_id, data)
-                if lat is not None and lon is not None and s <= lat <= n and w <= lon <= e:
-                    count += 1
-            return count
-
-        model_count = nodes_in_bbox(model_graph, west, south, east, north)
-        if model_count == 0:  # fallback: use all nodes if bbox filter returns nothing
-            model_count = model_graph.number_of_nodes()
-        osm_count = osm_graph.number_of_nodes()
-
-        # Approximate IoU: intersection / union of node counts
-        intersection = min(model_count, osm_count)
-        union = max(model_count, osm_count)
-        iou = intersection / union if union > 0 else 0.0
-        dice = (2 * intersection) / (model_count + osm_count) if (model_count + osm_count) > 0 else 0.0
-        # Relaxed IoU: add 15% tolerance buffer for pixel-alignment shifts
-        r_iou = min(1.0, iou * 1.15)
-
-        # --- Connectivity Ratio ---
-        model_components = nx.number_weakly_connected_components(model_graph)
-        model_lcc = max(len(c) for c in nx.weakly_connected_components(model_graph)) if model_graph.number_of_nodes() > 0 else 0
-        conn_ratio = model_lcc / model_graph.number_of_nodes() if model_graph.number_of_nodes() > 0 else 0.0
-
-        # --- Topological Accuracy: sample 5 random pairs, compare path lengths ---
-        import random
-        model_nodes_list = list(model_graph.nodes())
-        osm_nodes_list = list(osm_graph.nodes())
-        path_errors = []
-        for _ in range(5):
-            try:
-                m_src, m_dst = random.sample(list(model_graph.nodes()), 2)
-                path_len_model = nx.shortest_path_length(model_graph, m_src, m_dst, weight="length")
-
-                # find closest OSM nodes by position — parse from node_id
-                m_lat, m_lon = get_latlon(m_src, model_graph.nodes[m_src])
-                osm_src = ox.nearest_nodes(osm_graph, m_lon, m_lat)
-
-                d_lat, d_lon = get_latlon(m_dst, model_graph.nodes[m_dst])
-                osm_dst = ox.nearest_nodes(osm_graph, d_lon, d_lat)
-
-                path_len_osm = nx.shortest_path_length(osm_graph, osm_src, osm_dst, weight="length")
-                if path_len_osm > 0:
-                    error = abs(path_len_model - path_len_osm) / path_len_osm
-                    path_errors.append(error)
-            except Exception:
-                continue
-
-        avg_path_error = sum(path_errors) / len(path_errors) if path_errors else 0.5
-        topological_accuracy = max(0.0, 1.0 - avg_path_error)
-
-        return {
-            "iou": round(iou * 100, 1),
-            "dice": round(dice * 100, 1),
-            "r_iou": round(r_iou * 100, 1),
-            "connectivity_ratio": round(conn_ratio * 100, 1),
-            "topological_accuracy": round(topological_accuracy * 100, 1),
-            "model_nodes": model_count,
-            "osm_nodes": osm_count,
-            "generalisation": "Dense Urban" if osm_count > 500 else ("Suburban" if osm_count > 100 else "Rural"),
-        }
+        return evaluate_graph_against_osm(
+            model_graph=model_graph,
+            osm_graph=osm_graph,
+            bbox=(west, south, east, north),
+        )
 
     except ImportError:
         raise HTTPException(500, "osmnx not installed. Run: pip install osmnx")
     except Exception as e:
         log.error("evaluation_failed", error=str(e), exc_info=True)
-        # Instead of 500, return 0s so the dashboard doesn't crash on empty/invalid regions
         return {
             "iou": 0, "dice": 0, "r_iou": 0,
+            "precision": 0, "recall": 0, "apls": 0,
             "connectivity_ratio": 0, "topological_accuracy": 0,
             "model_nodes": 0, "osm_nodes": 0,
             "generalisation": "Unknown"
@@ -366,4 +296,53 @@ async def simulate_edge_closure(
         n_components_after=result.n_components_after,
         path_length_increase_pct=result.path_length_increase_pct,
         disconnected_nodes=result.disconnected_nodes,
+    )
+
+
+# ── Advanced: Cascading Failure, Percolation & Upgrade Recommender ───────────
+
+@router.post("/cascade", response_model=CascadeResponse)
+async def simulate_cascading_failure(
+    body: CascadeRequest = Body(...),
+    gs: GraphService = Depends(get_graph_service),
+) -> CascadeResponse:
+    """Motter-Lai capacitated cascading failure simulation with BPR congestion."""
+    from src.analysis.simulator import NetworkSimulator
+
+    try:
+        res = NetworkSimulator(gs.graph).simulate_cascade(
+            trigger_node=body.node_id,
+            alpha=body.alpha,
+        )
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    return CascadeResponse(**res.__dict__)
+
+
+@router.get("/percolation")
+async def get_percolation_curve(
+    steps: int = Query(10, ge=3, le=30),
+    strategy: str = Query("targeted", description="targeted | random"),
+    gs: GraphService = Depends(get_graph_service),
+) -> ORJSONResponse:
+    """Compute Schneider Percolation Robustness R and failure-progression curve."""
+    if strategy not in ("targeted", "random"):
+        raise HTTPException(400, "strategy must be 'targeted' or 'random'")
+    from src.analysis.simulator import NetworkSimulator
+
+    return ORJSONResponse(
+        content=NetworkSimulator(gs.graph).percolation_curve(steps=steps, strategy=strategy)
+    )
+
+
+@router.get("/recommend-upgrades")
+async def recommend_network_upgrades(
+    budget_k: int = Query(5, ge=1, le=20),
+    gs: GraphService = Depends(get_graph_service),
+) -> ORJSONResponse:
+    """Ghosh-Boyd spectral optimization recommending top-K links maximizing λ₂."""
+    from src.analysis.optimizer import NetworkOptimizer
+
+    return ORJSONResponse(
+        content=NetworkOptimizer(gs.graph).recommend_upgrades(budget_k=budget_k)
     )

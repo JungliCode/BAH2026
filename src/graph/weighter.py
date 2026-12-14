@@ -17,6 +17,7 @@ ensuring flood-prone roads have lower "attractiveness" for routing.
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import networkx as nx
@@ -71,36 +72,45 @@ class EdgeWeighter:
         """
         log.info("weighting_edges", n_edges=self.G.number_of_edges())
 
-        dem_available = self._is_dem_available()
+        dem_file = self._first_dem_file()
+        dem_available = dem_file is not None
         if not dem_available:
             log.warning("dem_not_available_using_length_only")
 
         updated = 0
-        for u, v, key, data in self.G.edges(data=True, keys=True):
-            length_m = data.get("length_m", data.get("length", 50.0))
-            highway = data.get("highway", "unclassified")
-            if isinstance(highway, list):
-                highway = highway[0]   # osmnx sometimes gives a list
+        dem_ds = rasterio.open(dem_file) if dem_available else None
+        try:
+            for u, v, key, data in self.G.edges(data=True, keys=True):
+                length_m = data.get("length_m", data.get("length", 50.0))
+                highway = data.get("highway", "unclassified")
+                if isinstance(highway, list):
+                    highway = highway[0]   # osmnx sometimes gives a list
 
-            road_factor = HIGHWAY_FACTORS.get(highway, 1.0)
+                road_factor = HIGHWAY_FACTORS.get(highway, 1.0)
 
-            # Flood risk score
-            if dem_available:
-                node_data = self.G.nodes.get(u, {})
-                lat = node_data.get("y", node_data.get("lat", DEM_FLOOD_ELEVATION_M))
-                lon = node_data.get("x", node_data.get("lon", 0.0))
-                elevation = self._sample_elevation(lat, lon)
-                flood_risk = compute_flood_risk_score(elevation)
-            else:
-                flood_risk = 0.0
+                if dem_ds is not None:
+                    node_data = self.G.nodes.get(u, {})
+                    lat = node_data.get("y", node_data.get("lat", DEM_FLOOD_ELEVATION_M))
+                    lon = node_data.get("x", node_data.get("lon", 0.0))
+                    elevation, slope_deg, sink_m = self._sample_terrain(dem_ds, lat, lon)
+                    flood_risk = compute_flood_risk_score(
+                        elevation,
+                        slope_deg=slope_deg,
+                        sink_depth_m=sink_m,
+                    )
+                else:
+                    flood_risk = 0.0
 
-            weight = float(length_m) * road_factor * (
-                1.0 + FLOOD_RISK_WEIGHT_MULTIPLIER * flood_risk
-            )
+                weight = float(length_m) * road_factor * (
+                    1.0 + FLOOD_RISK_WEIGHT_MULTIPLIER * flood_risk
+                )
 
-            self.G[u][v][key]["weight"] = weight
-            self.G[u][v][key]["flood_risk_score"] = flood_risk
-            updated += 1
+                self.G[u][v][key]["weight"] = weight
+                self.G[u][v][key]["flood_risk_score"] = flood_risk
+                updated += 1
+        finally:
+            if dem_ds is not None:
+                dem_ds.close()
 
         # Propagate flood risk to nodes (average of adjacent edges)
         self._annotate_node_flood_risk()
@@ -117,17 +127,51 @@ class EdgeWeighter:
             ]
             self.G.nodes[node]["flood_risk_score"] = float(np.mean(risks)) if risks else 0.0
 
+    def _first_dem_file(self) -> Path | None:
+        dem_files = list(self._dem_path.glob("*.tif"))
+        return dem_files[0] if dem_files else None
+
     def _is_dem_available(self) -> bool:
-        return bool(list(self._dem_path.glob("*.tif")))
+        return self._first_dem_file() is not None
+
+    def _sample_terrain(
+        self, src: rasterio.DatasetReader, lat: float, lon: float
+    ) -> tuple[float, float | None, float]:
+        """Sample DEM elevation, local slope (deg), and sink depth in a 3x3 window."""
+        try:
+            row, col = src.index(lon, lat)
+            r0, c0 = max(row - 1, 0), max(col - 1, 0)
+            r1, c1 = min(row + 2, src.height), min(col + 2, src.width)
+            if r0 >= src.height or c0 >= src.width or r1 <= r0 or c1 <= c0:
+                return DEM_FLOOD_ELEVATION_M, None, 0.0
+            win = rasterio.windows.Window(c0, r0, c1 - c0, r1 - r0)
+            patch = src.read(1, window=win).astype(np.float64)
+            valid = patch[patch > -9999]
+            if len(valid) == 0:
+                return DEM_FLOOD_ELEVATION_M, None, 0.0
+            center = float(patch[min(row - r0, patch.shape[0] - 1), min(col - c0, patch.shape[1] - 1)])
+            if center <= -9999:
+                center = float(np.mean(valid))
+            sink_m = max(float(np.mean(valid)) - center, 0.0)
+            if patch.shape[0] >= 2 and patch.shape[1] >= 2:
+                res_m = abs(float(src.res[0])) * 111_320.0 if abs(src.res[0]) < 1.0 else abs(float(src.res[0]))
+                gy, gx = np.gradient(patch, max(res_m, 1.0))
+                slope_rad = math.atan(float(np.hypot(gx.mean(), gy.mean())))
+                slope_deg = math.degrees(slope_rad)
+            else:
+                slope_deg = None
+            return center, slope_deg, sink_m
+        except Exception:
+            return DEM_FLOOD_ELEVATION_M, None, 0.0
 
     def _sample_elevation(self, lat: float, lon: float) -> float:
         """Sample DEM elevation at a single lat/lon point."""
-        dem_files = list(self._dem_path.glob("*.tif"))
-        if not dem_files:
+        dem_file = self._first_dem_file()
+        if not dem_file:
             return DEM_FLOOD_ELEVATION_M
 
         try:
-            with rasterio.open(dem_files[0]) as src:
+            with rasterio.open(dem_file) as src:
                 for val in sample_gen(src, [(lon, lat)]):
                     elev = float(val[0])
                     return elev if elev > -9999 else DEM_FLOOD_ELEVATION_M
