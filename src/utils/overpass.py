@@ -76,6 +76,7 @@ def configure_osmnx_for_mirror(interpreter_url: str) -> None:
     ox.settings.overpass_rate_limit = settings.overpass_rate_limit
     ox.settings.requests_timeout = 25
     ox.settings.http_user_agent = DEFAULT_USER_AGENT
+    ox.settings.http_referer = ""
     ox.settings.cache_folder = "/tmp/oxcache"
 
 

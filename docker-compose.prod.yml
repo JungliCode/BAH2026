@@ -95,6 +95,12 @@ services:
       - postgres
     networks:
       - rr-net
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.workers.celery_app inspect ping -d celery@$$HOSTNAME --timeout=5 | grep -q pong"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
 
   # ── React Frontend ────────────────────────────────────────────────────────────
   frontend:

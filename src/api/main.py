@@ -69,6 +69,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
     log.info("api_shutting_down")
+    if hasattr(app.state, "local_orchestrator") and app.state.local_orchestrator is not None:
+        app.state.local_orchestrator.shutdown_all()
     app.state.graph_service.unload()
 
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.responses import ORJSONResponse
+import asyncio
 import tempfile
 import os
 import base64
@@ -206,8 +207,23 @@ async def analyze_local_image(
         with open(img_path, "wb") as f:
             f.write(await file.read())
             
-        from src.pipeline.orchestrator import run_pipeline
-        result = run_pipeline(img_path, metadata={"is_cartesian": True})
+        from src.pipeline.orchestrator import PipelineOrchestrator
+
+        if not hasattr(request.app.state, "local_pipeline_lock"):
+            request.app.state.local_pipeline_lock = asyncio.Lock()
+
+        async with request.app.state.local_pipeline_lock:
+            orchestrator = getattr(request.app.state, "local_orchestrator", None)
+            if orchestrator is None:
+                orchestrator = PipelineOrchestrator()
+                await asyncio.to_thread(orchestrator.initialize_all)
+                request.app.state.local_orchestrator = orchestrator
+
+            result = await asyncio.to_thread(
+                orchestrator.run,
+                img_path,
+                metadata={"is_cartesian": True},
+            )
         
         if result.status != "success":
             raise HTTPException(500, f"Pipeline failed: {result.status}")

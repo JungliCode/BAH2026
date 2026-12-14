@@ -10,6 +10,7 @@ interface Props {
   imageUrl: string;
   bounds: [[number, number], [number, number]];
   sessionId: string;
+  graphReady?: boolean;
   gatekeeperData?: any;
   onAblateNode?: (nodeId: string) => void;
 }
@@ -134,8 +135,8 @@ function SimulationOverlay({ result, bounds }: { result: SimulationResult, bound
   );
 }
 
-export default function LocalImageCanvas({ imageUrl, bounds, sessionId, gatekeeperData, onAblateNode }: Props) {
-  const { data: geojsonData } = useGraphGeoJSON(true, sessionId);
+export default function LocalImageCanvas({ imageUrl, bounds, sessionId, graphReady = true, gatekeeperData, onAblateNode }: Props) {
+  const { data: geojsonData } = useGraphGeoJSON(graphReady, sessionId);
   const simulationResult = useAppStore(s => s.simulationResult);
 
   return (

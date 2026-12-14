@@ -75,7 +75,8 @@ export default function LocalImageDashboard({ onImageDataChange, selectedView, o
 
     try {
       const res = await api.post('/analysis/analyze-local-image', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 180_000,
       });
       const { message, road_mask_b64, skeleton_b64 } = res.data;
       setRoadMaskB64(road_mask_b64 || null);
@@ -302,6 +303,7 @@ export default function LocalImageDashboard({ onImageDataChange, selectedView, o
                       }
                       bounds={imageBounds}
                       sessionId={sessionId}
+                      graphReady={graphReady}
                       gatekeeperData={gatekeeperData}
                       onAblateNode={handleAblateNode}
                     />
